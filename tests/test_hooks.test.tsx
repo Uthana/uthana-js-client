@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 /**
  * (c) Copyright 2026 Uthana, Inc. All Rights Reserved
  */

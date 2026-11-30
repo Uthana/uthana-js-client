@@ -6,17 +6,16 @@ export default defineConfig({
     globals: true,
     environment: "node",
     testTimeout: 30_000,
-    setupFiles: [resolve(__dirname, "tests/setup.ts")],
+    setupFiles: [resolve(import.meta.dirname, "tests/setup.ts")],
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx", "packages/**/tests/**/*.test.ts"],
     exclude: ["**/node_modules/**", "**/dist/**"],
-    environmentMatchGlobs: [["tests/**/test_hooks*", "jsdom"]],
   },
   resolve: {
     alias: {
-      "@uthana/client": resolve(__dirname, "packages/client/src/index.ts"),
-      "@uthana/react": resolve(__dirname, "packages/react/src/index.ts"),
-      react: resolve(__dirname, "node_modules/react"),
-      "react-dom": resolve(__dirname, "node_modules/react-dom"),
+      "@uthana/client": resolve(import.meta.dirname, "packages/client/src/index.ts"),
+      "@uthana/react": resolve(import.meta.dirname, "packages/react/src/index.ts"),
+      react: resolve(import.meta.dirname, "node_modules/react"),
+      "react-dom": resolve(import.meta.dirname, "node_modules/react-dom"),
     },
   },
 });
