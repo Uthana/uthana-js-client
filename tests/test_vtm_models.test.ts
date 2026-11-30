@@ -48,6 +48,40 @@ describe("VTM model selection", () => {
 });
 
 describe("video upload limits", () => {
+  it("preserves the structured error when the API rejects an overlong trim", async () => {
+    const details = {
+      duration_seconds: 70,
+      source_fps: 60,
+      processing_fps: 30,
+      max_frames: 1902,
+      max_seconds: 63.4,
+    };
+    const message = "Trim the video to 63.400 seconds or less.";
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ errors: [{ type: "VideoLengthExceeded", message, details }] }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    try {
+      const client = new UthanaClient("synthetic-key");
+      await expect(
+        client.vtm.createFromBytes("clip.mp4", new Uint8Array([1, 2]), {
+          trim: { start_seconds: 0, duration_seconds: 70 },
+        }),
+      ).rejects.toMatchObject({
+        kind: "graphql",
+        apiMessage: message,
+        graphqlError: { type: "VideoLengthExceeded", details },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
   it("rejects an oversized file before reading or submitting it", async () => {
     const client = new UthanaClient("synthetic-key");
     const upload = vi.spyOn(client, "_graphqlUpload");

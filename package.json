@@ -4,7 +4,7 @@
   "workspaces": [
     "packages/*"
   ],
-  "version": "0.9.2",
+  "version": "0.10.0",
   "description": "Uthana JS/TS client monorepo",
   "scripts": {
     "build": "npm run build --workspaces --if-present",
@@ -49,6 +49,6 @@
   },
   "packageManager": "pnpm@9.15.0",
   "engines": {
-    "node": ">=18"
+    "node": ">=22.12.0"
   }
 }

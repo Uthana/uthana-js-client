@@ -8,6 +8,8 @@ The underlying HTTP/GraphQL client is [**@uthana/client**](https://www.npmjs.com
 
 ## Install
 
+For Node.js usage, use 22.12 or newer on a supported LTS line.
+
 ```bash
 npm install @uthana/react @uthana/client @tanstack/react-query graffle graphql react
 ```
