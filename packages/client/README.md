@@ -8,6 +8,8 @@ For **React** and **TanStack Query** hooks, use [**@uthana/react**](https://www.
 
 ## Install
 
+For Node.js usage, use 22.12 or newer on a supported LTS line.
+
 ```bash
 npm install @uthana/client graffle graphql
 ```

@@ -3,9 +3,9 @@
  */
 
 import type { UthanaClient } from "../client";
-import { CREATE_VIDEO_TO_MOTION } from "../graphql";
+import { CREATE_TRIMMED_VIDEO_TO_MOTION, CREATE_VIDEO_TO_MOTION } from "../graphql";
 import { models, normalizeModelName } from "../models";
-import type { VideoToMotionResult, VtmModelType } from "../types";
+import type { VideoToMotionResult, VideoTrim, VtmModelType } from "../types";
 import { prepareVideoToMotion, validateUploadLimit } from "../utils";
 import { BaseModule } from "./base";
 import { transformJob } from "./jobs";
@@ -29,6 +29,7 @@ export class VtmModule extends BaseModule {
       motion_name?: string | null;
       model?: VtmModelType | null;
       maxBytes?: number | null;
+      trim?: VideoTrim;
     },
   ): Promise<VideoToMotionResult> {
     validateUploadLimit(options?.maxBytes);
@@ -66,14 +67,21 @@ export class VtmModule extends BaseModule {
       uploadFilename = prepared.filename;
     }
 
+    if (options?.trim) variables.trim = options.trim;
     variables.model = normalizeModelName(options?.model ?? models.vtm.default);
 
     const raw = await this._client._graphqlUpload<
       VideoToMotionResult & { created_at?: string | null }
-    >(CREATE_VIDEO_TO_MOTION, variables, "file", blob, {
-      path: "create_video_to_motion.job",
-      filename: uploadFilename,
-    });
+    >(
+      options?.trim ? CREATE_TRIMMED_VIDEO_TO_MOTION : CREATE_VIDEO_TO_MOTION,
+      variables,
+      "file",
+      blob,
+      {
+        path: "create_video_to_motion.job",
+        filename: uploadFilename,
+      },
+    );
     return transformJob(raw);
   }
 
@@ -85,6 +93,7 @@ export class VtmModule extends BaseModule {
       motion_name?: string | null;
       model?: VtmModelType | null;
       maxBytes?: number | null;
+      trim?: VideoTrim;
     },
   ): Promise<VideoToMotionResult> {
     const maxBytes = options?.maxBytes === undefined ? VIDEO_UPLOAD_MAX_BYTES : options.maxBytes;
@@ -107,15 +116,22 @@ export class VtmModule extends BaseModule {
     const prepared = prepareVideoToMotion(filename, options?.motion_name ?? null);
     const variables = {
       ...prepared.variables,
+      ...(options?.trim ? { trim: options.trim } : {}),
       model: normalizeModelName(options?.model ?? models.vtm.default),
     };
     const blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
     const raw = await this._client._graphqlUpload<
       VideoToMotionResult & { created_at?: string | null }
-    >(CREATE_VIDEO_TO_MOTION, variables, "file", blob, {
-      path: "create_video_to_motion.job",
-      filename: prepared.filename,
-    });
+    >(
+      options?.trim ? CREATE_TRIMMED_VIDEO_TO_MOTION : CREATE_VIDEO_TO_MOTION,
+      variables,
+      "file",
+      blob,
+      {
+        path: "create_video_to_motion.job",
+        filename: prepared.filename,
+      },
+    );
     return transformJob(raw);
   }
 }

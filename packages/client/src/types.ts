@@ -151,6 +151,13 @@ export type TtmModelType =
   | "text-to-motion-bucmd";
 
 /** VTM model types */
+/** One inclusive start and an exclusive end or length, in seconds or source frames. */
+export type VideoTrim =
+  | { start_seconds: number; end_seconds: number }
+  | { start_seconds: number; duration_seconds: number }
+  | { start_frame: number; end_frame: number }
+  | { start_frame: number; frame_count: number };
+
 export type VtmModelType =
   | "video-to-motion-2.0"
   | "video-to-motion-2.1"

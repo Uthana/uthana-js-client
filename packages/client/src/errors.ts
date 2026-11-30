@@ -23,6 +23,8 @@ export class UthanaError extends globalThis.Error {
     | "uncertain"
     | "client";
 
+  readonly graphqlError?: { type?: string; details?: Record<string, unknown> };
+
   constructor(
     statusCode: number,
     message: string,
@@ -33,12 +35,15 @@ export class UthanaError extends globalThis.Error {
       | "response_too_large"
       | "uncertain"
       | "client" = "http",
+    graphqlError?: { type?: string; details?: Record<string, unknown> },
   ) {
     super(`Uthana API error ${statusCode}: ${message}`);
     this.name = "UthanaError";
     this.statusCode = statusCode;
     this.apiMessage = message;
     this.kind = kind;
+    if (graphqlError)
+      this.graphqlError = { type: graphqlError.type, details: graphqlError.details };
     Object.setPrototypeOf(this, UthanaError.prototype);
   }
 }

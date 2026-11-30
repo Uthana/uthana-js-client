@@ -4,7 +4,7 @@
   "workspaces": [
     "packages/*"
   ],
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Uthana JS/TS client monorepo",
   "scripts": {
     "build": "npm run build --workspaces --if-present",
@@ -29,7 +29,7 @@
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@rollup/plugin-typescript": "^12.1.2",
     "@testing-library/react": "^16.3.2",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^4.1.12",
     "dotenv": "^16.4.5",
     "eslint": "^9.15.0",
     "eslint-config-prettier": "^9.1.0",
@@ -45,10 +45,10 @@
     "tslib": "^2.8.0",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.15.0",
-    "vitest": "^2.1.6"
+    "vitest": "^4.1.12"
   },
   "packageManager": "pnpm@9.15.0",
   "engines": {
-    "node": ">=18"
+    "node": ">=22.12.0"
   }
 }

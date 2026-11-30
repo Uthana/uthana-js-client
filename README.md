@@ -11,6 +11,8 @@ A JavaScript/TypeScript client for Uthana: generate lifelike human motion from t
 
 ## Installation
 
+For Node.js usage, use 22.12 or newer on a supported LTS line. CI tests Node.js 22, 24, and 26.
+
 ```bash
 npm install @uthana/client
 # or for React

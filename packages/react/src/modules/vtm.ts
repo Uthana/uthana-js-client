@@ -3,7 +3,7 @@
  */
 
 import { useMutation } from "@tanstack/react-query";
-import type { VtmModelType } from "@uthana/client";
+import type { VideoTrim, VtmModelType } from "@uthana/client";
 import { useUthanaClient } from "../UthanaProvider";
 
 /** Hook for video-to-motion mutations. */
@@ -14,6 +14,7 @@ export function useUthanaVtm() {
       file: File | Blob | string;
       motion_name?: string | null;
       model?: VtmModelType | null;
+      trim?: VideoTrim;
     }) => client.vtm.create(params.file, params),
   });
 }
