@@ -50,6 +50,7 @@ export type {
   User,
   VideoToMotionResult,
   VtmModelType,
+  VideoTrim,
 } from "./types";
 export type {
   StitchInput,

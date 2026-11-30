@@ -233,8 +233,12 @@ export class UthanaClient {
 
     const json = (await res.json()) as Record<string, unknown>;
     if (json.errors) {
-      const errs = json.errors as Array<{ message: string }>;
-      throw new UthanaError(400, errs[0]?.message ?? "GraphQL error", "graphql");
+      const errs = json.errors as Array<{
+        message: string;
+        type?: string;
+        details?: Record<string, unknown>;
+      }>;
+      throw new UthanaError(400, errs[0]?.message ?? "GraphQL error", "graphql", errs[0]);
     }
 
     const data = (json.data ?? json) as Record<string, unknown>;

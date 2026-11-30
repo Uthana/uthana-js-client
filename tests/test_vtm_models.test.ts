@@ -26,6 +26,21 @@ describe("VTM model selection", () => {
     }
   });
 
+  it("sends a source trim from both upload entry points", async () => {
+    const client = new UthanaClient("synthetic-key");
+    const upload = vi.spyOn(client, "_graphqlUpload").mockResolvedValue({
+      id: "job1",
+      status: "READY",
+    });
+    const trim = { start_frame: 12, frame_count: 90 };
+    await client.vtm.createFromBytes("clip.mp4", new Uint8Array([1, 2]), { trim });
+    await client.vtm.create(new File(["video"], "clip.mp4"), { trim });
+    for (const call of upload.mock.calls) {
+      expect(call[0]).toContain("trim: $trim");
+      expect(call[1]).toMatchObject({ trim });
+    }
+  });
+
   it("lists VTM3 while preserving the default", () => {
     expect(models.vtm.models).toContain("video-to-motion-3.0");
     expect(models.vtm.default).toBe("video-to-motion-2.0");
