@@ -1,31 +1,44 @@
 name: OSS API review
 
 on:
-  workflow_dispatch:
-    inputs:
-      pull_request:
-        description: Open pull request number
-        required: true
-        type: number
+  issue_comment:
+    types: [created]
 
 permissions: {}
 
 jobs:
   review:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Uthana/uthana-js-client' && !github.event.repository.private
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository == 'Uthana/uthana-js-client' && !github.event.repository.private
+      && github.event.issue.pull_request
+      && github.event.comment.body == '/codex review'
+      && github.event.comment.user.type == 'User'
+      && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    permissions:
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Authorize reviewer request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq .permission)
+          case "$permission" in
+            admin|maintain|write) ;;
+            *) echo "Repository write access is required to request a review." >&2; exit 1 ;;
+          esac
       - name: Review public diff
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_OSS_REVIEW_API_KEY }}
-          PR_NUMBER: ${{ inputs.pull_request }}
+          PR_NUMBER: ${{ github.event.issue.number }}
         run: |
           python3 - <<'PY'
           import html
           import json
           import os
           import re
+          from pathlib import Path
           from urllib.error import HTTPError, URLError
           from urllib.request import Request, urlopen
 
@@ -86,10 +99,14 @@ jobs:
               if not findings:
                   raise SystemExit("OpenAI returned no review text.")
 
+              report = (
+                  f"## Diff-only API review of PR #{number}\n\n"
+                  f"Base `{base}`  \nHead `{head}`\n\n"
+                  + "<pre>" + html.escape("\n".join(findings)) + "</pre>\n"
+              )
+              Path(os.environ["RUNNER_TEMP"], "oss-review.md").write_text(report, encoding="utf-8")
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-                  print(f"## [Diff-only API review of PR #{number}](https://github.com/{slug}/pull/{number})", file=summary)
-                  print(f"\nBase `{base}`  \nHead `{head}`\n", file=summary)
-                  print("<pre>" + html.escape("\n".join(findings)) + "</pre>", file=summary)
+                  summary.write(report)
 
 
           try:
@@ -99,3 +116,8 @@ jobs:
           except URLError:
               raise SystemExit("Review could not reach GitHub or OpenAI.") from None
           PY
+      - name: Post review on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/oss-review.md"

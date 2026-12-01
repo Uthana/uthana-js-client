@@ -49,7 +49,7 @@ Hosted Cursor/Bugbot reviews are not enabled for this repository. Do not post `@
 
 ## Public code review
 
-Use the **OSS API review** workflow from `main` to request a manual, diff-only review of an open PR. A maintainer configures the `OPENAI_OSS_REVIEW_API_KEY` Actions secret with a restricted OpenAI project key that can write to Responses. Find the result and reviewed commit SHAs in the workflow run summary. Continue local full-diff bug, security and style review. Native GitHub Codex review requires a verified public-only connection. Keep automatic reviews off and preserve CI and merge approvals.
+Comment `/codex review` on an open PR to request a diff-only API review. The request requires repository write access. A maintainer configures the `OPENAI_OSS_REVIEW_API_KEY` Actions secret with a restricted OpenAI project key that can write to Responses. The workflow posts its findings and reviewed commit SHAs on the PR. Continue local full-diff bug, security and style review. Native GitHub Codex review requires a verified public-only connection. Keep automatic reviews off and preserve CI and merge approvals.
 
 Use only this public repository and publicly available API contracts as review context. Do not retrieve or publish private repository content, internal tickets, private links, credentials, conversations, unreleased implementation details or private vulnerability reports. If the contract cannot be verified from public evidence, state the limit rather than guessing. These instructions supplement access controls; they do not provide isolation on their own.
 
