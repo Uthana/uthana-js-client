@@ -13,6 +13,7 @@
  *                            default due to their runtime (up to 5 min).
  */
 
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import {
   type CreateFromGeneratedImageResult,
@@ -111,17 +112,17 @@ describe.skipIf(!shouldRun)("UthanaClient integration", () => {
   }, 60_000);
 
   it("characters.createFromFile (glb) + characters.download", async () => {
-    const result = await client.characters.createFromFile(`${FIXTURES_DIR}/pig.glb`);
+    // A unique name per run makes the first upload a fresh check (the name is part of
+    // the server's duplicate check), so it must return a real score.
+    const name = `sdk-test-pig-${randomUUID()}`;
+    const result = await client.characters.createFromFile(`${FIXTURES_DIR}/pig.glb`, { name });
     expect(result.character_id).toBeTruthy();
     expect(result.url).toBeTruthy();
-    // A repeat run of this suite can match duplicate detection, which returns
-    // null ("not checked"). Only a fresh check returns a score.
-    if (result.auto_rig_confidence !== null && result.auto_rig_confidence !== undefined) {
-      expect(result.auto_rig_confidence).toBeLessThan(0.5);
-    }
+    expect(result.auto_rig_confidence).not.toBeNull();
+    expect(result.auto_rig_confidence).toBeLessThan(0.5);
 
-    // A repeat upload is always a duplicate: same character, no score.
-    const repeat = await client.characters.createFromFile(`${FIXTURES_DIR}/pig.glb`);
+    // The same file and name again matches duplicate detection: same character, no score.
+    const repeat = await client.characters.createFromFile(`${FIXTURES_DIR}/pig.glb`, { name });
     expect(repeat.character_id).toBe(result.character_id);
     expect(repeat.auto_rig_confidence).toBeNull();
 
@@ -130,17 +131,17 @@ describe.skipIf(!shouldRun)("UthanaClient integration", () => {
   }, 60_000);
 
   it("characters.createFromFile (fbx) + characters.download", async () => {
-    const result = await client.characters.createFromFile(`${FIXTURES_DIR}/wrestler.fbx`);
+    // A unique name per run makes the first upload a fresh check (the name is part of
+    // the server's duplicate check), so it must return a real score.
+    const name = `sdk-test-wrestler-${randomUUID()}`;
+    const result = await client.characters.createFromFile(`${FIXTURES_DIR}/wrestler.fbx`, { name });
     expect(result.character_id).toBeTruthy();
     expect(result.url).toBeTruthy();
-    // A repeat run of this suite can match duplicate detection, which returns
-    // null ("not checked"). Only a fresh check returns a score.
-    if (result.auto_rig_confidence !== null && result.auto_rig_confidence !== undefined) {
-      expect(result.auto_rig_confidence).toBeGreaterThan(0.5);
-    }
+    expect(result.auto_rig_confidence).not.toBeNull();
+    expect(result.auto_rig_confidence).toBeGreaterThan(0.5);
 
-    // A repeat upload is always a duplicate: same character, no score.
-    const repeat = await client.characters.createFromFile(`${FIXTURES_DIR}/wrestler.fbx`);
+    // The same file and name again matches duplicate detection: same character, no score.
+    const repeat = await client.characters.createFromFile(`${FIXTURES_DIR}/wrestler.fbx`, { name });
     expect(repeat.character_id).toBe(result.character_id);
     expect(repeat.auto_rig_confidence).toBeNull();
 
