@@ -135,6 +135,44 @@ export class OrgModule extends BaseModule {
     return this._client._graphql<Org>(GET_ORG, {}, { path: "org", pathDefault: {} });
   }
 
+  /** Return the organization's upload limit in bytes when available. */
+  async getUploadLimit(category: string): Promise<number | null> {
+    let policies: unknown;
+    try {
+      policies = await this._client._graphql(
+        "query { org { upload_limits } }",
+        {},
+        { path: "org.upload_limits" },
+      );
+    } catch (error) {
+      // Older servers and temporary lookup failures leave enforcement to the upload API.
+      if (error instanceof UthanaError) return null;
+      throw error;
+    }
+    if (!Array.isArray(policies)) return null;
+    for (const policy of policies as unknown[]) {
+      if (
+        policy &&
+        typeof policy === "object" &&
+        "category" in policy &&
+        policy.category === category
+      ) {
+        const limit = "max_bytes" in policy ? policy.max_bytes : null;
+        return typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 ? limit : null;
+      }
+    }
+    return null;
+  }
+
+  async _checkUploadSize(category: string, sizeBytes: number): Promise<void> {
+    const limit = await this.getUploadLimit(category);
+    if (limit != null && sizeBytes > limit) {
+      throw new Error(
+        `Your organization can upload files up to ${limit / (1024 * 1024)} MiB for ${category.replaceAll("_", " ")}. Choose a smaller file.`,
+      );
+    }
+  }
+
   /** Get account quotas, subscription state, PAYG balance, and current prices. */
   async getUsage(): Promise<Record<string, unknown>> {
     return this._client._graphql<Record<string, unknown>>(GET_USAGE);

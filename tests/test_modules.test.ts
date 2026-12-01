@@ -371,7 +371,8 @@ describe("module methods with mocked _graphql", () => {
       const result = await client.characters.createFromImage(blob);
       expect(result.character?.id).toBe("c6");
       expect(mockFetch).toHaveBeenCalledTimes(1);
-      expect(mockGql).toHaveBeenCalledTimes(1);
+      expect(mockGql).toHaveBeenCalledTimes(2);
+      expect(mockGql).toHaveBeenNthCalledWith(1, {});
       // prompt must be "" (internal detail — not user-supplied)
       expect(mockGql).toHaveBeenLastCalledWith(
         expect.objectContaining({ image_key: "img2", prompt: "" }),
