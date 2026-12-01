@@ -49,7 +49,7 @@ Hosted Cursor/Bugbot reviews are not enabled for this repository. Do not post `@
 
 ## Public code review
 
-Hosted Codex review is requested manually only after a maintainer verifies coverage through a dedicated public-only review connection. Until then, use local full-diff bug, security and style reviews; do not treat an organization App installation as proof of coverage. Do not enable automatic reviews or change required CI/merge approvals as part of a review.
+Use the **OSS API review** workflow from `main` to request a manual, diff-only review of an open PR. A maintainer configures the `OPENAI_OSS_REVIEW_API_KEY` Actions secret with a restricted OpenAI project key that can write to Responses. Find the result and reviewed commit SHAs in the workflow run summary. Continue local full-diff bug, security and style review. Native GitHub Codex review requires a verified public-only connection. Keep automatic reviews off and preserve CI and merge approvals.
 
 Use only this public repository and publicly available API contracts as review context. Do not retrieve or publish private repository content, internal tickets, private links, credentials, conversations, unreleased implementation details or private vulnerability reports. If the contract cannot be verified from public evidence, state the limit rather than guessing. These instructions supplement access controls; they do not provide isolation on their own.
 
