@@ -32,31 +32,32 @@ it.each(["mesh-file", "mesh-bytes", "image-file", "image-bytes"])(
   },
 );
 
-it.each(["unsupported field", "connection failure", "malformed response"])(
-  "still uploads after a policy %s",
-  async (failure) => {
-    const request = vi
-      .fn()
-      .mockImplementationOnce(async () => {
-        if (failure === "connection failure") throw new TypeError("fetch failed");
-        if (failure === "malformed response") return Response.json({ data: [] });
-        return Response.json({ errors: [{ message: "Cannot query field upload_limits" }] });
-      })
-      .mockResolvedValueOnce(
-        Response.json({ data: { create_character: { character: { id: "ch1" } } } }),
-      );
-    vi.stubGlobal("fetch", request);
-    const deadline = vi.spyOn(AbortSignal, "timeout");
-    const { characters } = new UthanaClient("synthetic");
-    await expect(
-      characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70), {
-        timeoutSeconds: 1,
-      }),
-    ).resolves.toMatchObject({ character_id: "ch1" });
-    expect(request.mock.calls[1][1].body).toBeInstanceOf(FormData);
-    expect(deadline.mock.calls).toEqual([[1000], [1000]]);
-  },
-);
+it.each([
+  { failure: "unsupported field", timeout: 1, lookupTimeout: 1 },
+  { failure: "connection failure", timeout: 60, lookupTimeout: 5 },
+  { failure: "malformed response", timeout: 60, lookupTimeout: 5 },
+])("still uploads after a policy $failure", async ({ failure, timeout, lookupTimeout }) => {
+  const request = vi
+    .fn()
+    .mockImplementationOnce(async () => {
+      if (failure === "connection failure") throw new TypeError("fetch failed");
+      if (failure === "malformed response") return Response.json({ data: [] });
+      return Response.json({ errors: [{ message: "Cannot query field upload_limits" }] });
+    })
+    .mockResolvedValueOnce(
+      Response.json({ data: { create_character: { character: { id: "ch1" } } } }),
+    );
+  vi.stubGlobal("fetch", request);
+  const deadline = vi.spyOn(AbortSignal, "timeout");
+  const { characters } = new UthanaClient("synthetic");
+  await expect(
+    characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70), {
+      timeoutSeconds: timeout,
+    }),
+  ).resolves.toMatchObject({ character_id: "ch1" });
+  expect(request.mock.calls[1][1].body).toBeInstanceOf(FormData);
+  expect(deadline.mock.calls).toEqual([[lookupTimeout * 1000], [timeout * 1000]]);
+});
 
 it("captures image bytes before checking the organization policy", async () => {
   const request = vi
@@ -97,4 +98,18 @@ it("reports a successful upload without a character ID as uncertain", async () =
   await expect(
     characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70)),
   ).rejects.toMatchObject({ kind: "uncertain" });
+});
+
+it("preserves authentication errors for callers of the organization policy lookup", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ errors: [{ message: "Invalid credentials" }] }, { status: 401 }),
+      ),
+  );
+  await expect(
+    new UthanaClient("synthetic").org.getUploadLimit("character_mesh"),
+  ).rejects.toThrow();
 });
