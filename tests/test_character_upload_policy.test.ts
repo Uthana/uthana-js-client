@@ -28,3 +28,65 @@ it.each(["mesh-file", "mesh-bytes", "image-file", "image-bytes"])(
     expect(JSON.parse(request.mock.calls[0][1].body).query).toContain("upload_limits");
   },
 );
+
+it.each(["unsupported field", "connection failure"])(
+  "still uploads after a policy %s",
+  async (failure) => {
+    const request = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        if (failure === "connection failure") throw new TypeError("fetch failed");
+        return Response.json({ errors: [{ message: "Cannot query field upload_limits" }] });
+      })
+      .mockResolvedValueOnce(
+        Response.json({ data: { create_character: { character: { id: "ch1" } } } }),
+      );
+    vi.stubGlobal("fetch", request);
+    const { characters } = new UthanaClient("synthetic");
+    await expect(
+      characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70)),
+    ).resolves.toMatchObject({ character_id: "ch1" });
+    expect(request.mock.calls[1][1].body).toBeInstanceOf(FormData);
+  },
+);
+
+it("captures image bytes before checking the organization policy", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ data: { org: { upload_limits: [] } } }))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: {
+          create_image_from_image: {
+            character_id: "ch1",
+            image: { key: "image1", url: "https://example.invalid/preview.png" },
+          },
+        },
+      }),
+    );
+  vi.stubGlobal("fetch", request);
+  const { characters } = new UthanaClient("synthetic");
+  const bytes = Uint8Array.of(1, 2, 3);
+  const upload = characters.prepareFromImageBytes("image.png", bytes);
+  bytes.fill(0);
+  await upload;
+  const form: FormData = request.mock.calls[1][1].body;
+  const file = form.get("0");
+  expect(file).toBeInstanceOf(Blob);
+  if (!(file instanceof Blob)) throw new Error("Expected multipart file");
+  expect(Array.from(new Uint8Array(await file.arrayBuffer()))).toEqual([1, 2, 3]);
+});
+
+it("reports a successful upload without a character ID as uncertain", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ data: { org: { upload_limits: [] } } }))
+      .mockResolvedValueOnce(Response.json({ data: { create_character: { character: {} } } })),
+  );
+  const { characters } = new UthanaClient("synthetic");
+  await expect(
+    characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70)),
+  ).rejects.toMatchObject({ kind: "uncertain" });
+});

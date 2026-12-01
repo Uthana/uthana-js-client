@@ -286,12 +286,17 @@ export class UthanaClient {
   }
 
   _buildCharacterOutput(result: Record<string, unknown>, ext: string): CreateCharacterResult {
-    const createChar = (result?.data as Record<string, unknown>)?.create_character as Record<
-      string,
-      unknown
-    >;
-    const character = createChar?.character as Record<string, unknown>;
-    const characterId = character?.id as string;
+    const data = (result.data ?? result) as Record<string, unknown>;
+    const createChar = data.create_character as Record<string, unknown> | undefined;
+    const character = createChar?.character as Record<string, unknown> | undefined;
+    const characterId = character?.id;
+    if (typeof characterId !== "string" || !characterId) {
+      throw new UthanaError(
+        502,
+        "The upload response has no character ID. Inspect existing characters before resubmitting.",
+        "uncertain",
+      );
+    }
     const autoRigConf = createChar?.auto_rig_confidence as number | undefined;
     const message = createChar?.message as string | undefined;
     const url = `${this.baseUrl}/motion/bundle/${characterId}/character.${ext}`;

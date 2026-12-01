@@ -2,7 +2,7 @@
  * (c) Copyright 2026 Uthana, Inc. All Rights Reserved
  */
 
-import { UthanaError } from "../errors";
+import { UthanaError, isAmbiguousTransportError } from "../errors";
 import type { UthanaClient } from "../client";
 import { GET_ORG, GET_PRICES, GET_USAGE, GET_USER } from "../graphql";
 import type { LedgerEntry, LedgerOptions, Org, PaygPrice, User } from "../types";
@@ -145,8 +145,15 @@ export class OrgModule extends BaseModule {
         { path: "org.upload_limits" },
       );
     } catch (error) {
-      // Older servers and temporary lookup failures leave enforcement to the upload API.
-      if (error instanceof UthanaError) return null;
+      // Graffle wraps GraphQL execution errors in ContextualAggregateError.
+      // Unavailable policy metadata leaves enforcement to the upload API.
+      if (
+        error instanceof UthanaError ||
+        isAmbiguousTransportError(error) ||
+        (error instanceof Error && error.name === "ContextualAggregateError")
+      ) {
+        return null;
+      }
       throw error;
     }
     if (!Array.isArray(policies)) return null;

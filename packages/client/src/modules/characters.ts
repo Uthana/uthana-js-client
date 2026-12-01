@@ -254,8 +254,8 @@ export class CharactersModule extends BaseModule {
     if (!bytes.byteLength || bytes.byteLength > maxBytes) {
       throw new Error("Image snapshot must be nonempty bytes and fit maxBytes");
     }
-    await this._client.org._checkUploadSize("character_image", bytes.byteLength);
     const blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
+    await this._client.org._checkUploadSize("character_image", blob.size);
     const data = await this._client._graphqlUpload<{
       character_id?: string;
       image?: { key?: string; url?: string };
