@@ -136,20 +136,30 @@ export class OrgModule extends BaseModule {
   }
 
   /** Return the organization's upload limit in bytes when available. */
-  async getUploadLimit(category: string): Promise<number | null> {
+  async getUploadLimit(category: string, timeoutSeconds?: number): Promise<number | null> {
     let policies: unknown;
     try {
       policies = await this._client._graphql(
         "query { org { upload_limits } }",
         {},
-        { path: "org.upload_limits" },
+        {
+          path: "org.upload_limits",
+          timeoutSeconds: Math.min(timeoutSeconds ?? this._client.timeout, this._client.timeout),
+        },
       );
     } catch (error) {
-      // Graffle wraps GraphQL execution errors in ContextualAggregateError.
+      // Graffle wraps GraphQL execution errors and failures decoding the response.
+      const context = error instanceof Error && "context" in error ? error.context : null;
+      const isResponseError =
+        context !== null &&
+        typeof context === "object" &&
+        "hookName" in context &&
+        (context.hookName === "unpack" || context.hookName === "decode");
       // Unavailable policy metadata leaves enforcement to the upload API.
       if (
         error instanceof UthanaError ||
         isAmbiguousTransportError(error) ||
+        isResponseError ||
         (error instanceof Error && error.name === "ContextualAggregateError")
       ) {
         return null;
@@ -171,8 +181,12 @@ export class OrgModule extends BaseModule {
     return null;
   }
 
-  async _checkUploadSize(category: string, sizeBytes: number): Promise<void> {
-    const limit = await this.getUploadLimit(category);
+  async _checkUploadSize(
+    category: string,
+    sizeBytes: number,
+    timeoutSeconds?: number,
+  ): Promise<void> {
+    const limit = await this.getUploadLimit(category, timeoutSeconds);
     if (limit != null && sizeBytes > limit) {
       throw new Error(
         `Your organization can upload files up to ${limit / (1024 * 1024)} MiB for ${category.replaceAll("_", " ")}. Choose a smaller file.`,

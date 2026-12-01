@@ -1,7 +1,10 @@
 import { UthanaClient } from "@uthana/client";
 import { afterEach, expect, it, vi } from "vitest";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it.each(["mesh-file", "mesh-bytes", "image-file", "image-bytes"])(
   "checks the organization limit before %s upload",
@@ -29,24 +32,29 @@ it.each(["mesh-file", "mesh-bytes", "image-file", "image-bytes"])(
   },
 );
 
-it.each(["unsupported field", "connection failure"])(
+it.each(["unsupported field", "connection failure", "malformed response"])(
   "still uploads after a policy %s",
   async (failure) => {
     const request = vi
       .fn()
       .mockImplementationOnce(async () => {
         if (failure === "connection failure") throw new TypeError("fetch failed");
+        if (failure === "malformed response") return Response.json({ data: [] });
         return Response.json({ errors: [{ message: "Cannot query field upload_limits" }] });
       })
       .mockResolvedValueOnce(
         Response.json({ data: { create_character: { character: { id: "ch1" } } } }),
       );
     vi.stubGlobal("fetch", request);
+    const deadline = vi.spyOn(AbortSignal, "timeout");
     const { characters } = new UthanaClient("synthetic");
     await expect(
-      characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70)),
+      characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70), {
+        timeoutSeconds: 1,
+      }),
     ).resolves.toMatchObject({ character_id: "ch1" });
     expect(request.mock.calls[1][1].body).toBeInstanceOf(FormData);
+    expect(deadline.mock.calls).toEqual([[1000], [1000]]);
   },
 );
 

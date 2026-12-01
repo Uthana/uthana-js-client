@@ -128,7 +128,7 @@ export class CharactersModule extends BaseModule {
       prepared.variables.name = options.name;
     }
     const blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
-    await this._client.org._checkUploadSize("character_mesh", bytes.byteLength);
+    await this._client.org._checkUploadSize("character_mesh", blob.size, timeoutSeconds);
     const result = await this._client._graphqlUpload<Record<string, unknown>>(
       CREATE_CHARACTER,
       prepared.variables,
@@ -255,7 +255,7 @@ export class CharactersModule extends BaseModule {
       throw new Error("Image snapshot must be nonempty bytes and fit maxBytes");
     }
     const blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
-    await this._client.org._checkUploadSize("character_image", blob.size);
+    await this._client.org._checkUploadSize("character_image", blob.size, timeoutSeconds);
     const data = await this._client._graphqlUpload<{
       character_id?: string;
       image?: { key?: string; url?: string };
@@ -459,7 +459,7 @@ export class CharactersModule extends BaseModule {
 
     if (name != null) variables.name = name;
 
-    await this._client.org._checkUploadSize("character_mesh", blob.size);
+    await this._client.org._checkUploadSize("character_mesh", blob.size, timeoutSeconds);
     const result = await this._client._graphqlUpload<Record<string, unknown>>(
       CREATE_CHARACTER,
       variables,
