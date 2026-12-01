@@ -114,8 +114,16 @@ describe.skipIf(!shouldRun)("UthanaClient integration", () => {
     const result = await client.characters.createFromFile(`${FIXTURES_DIR}/pig.glb`);
     expect(result.character_id).toBeTruthy();
     expect(result.url).toBeTruthy();
-    expect(result.auto_rig_confidence).not.toBeNull();
-    expect(result.auto_rig_confidence).toBeLessThan(0.5);
+    // A repeat run of this suite can match duplicate detection, which returns
+    // null ("not checked"). Only a fresh check returns a score.
+    if (result.auto_rig_confidence !== null && result.auto_rig_confidence !== undefined) {
+      expect(result.auto_rig_confidence).toBeLessThan(0.5);
+    }
+
+    // A repeat upload is always a duplicate: same character, no score.
+    const repeat = await client.characters.createFromFile(`${FIXTURES_DIR}/pig.glb`);
+    expect(repeat.character_id).toBe(result.character_id);
+    expect(repeat.auto_rig_confidence).toBeNull();
 
     const data = await client.characters.download(result.character_id, { output_format: "glb" });
     expect(data.byteLength).toBeGreaterThan(0);
@@ -125,8 +133,16 @@ describe.skipIf(!shouldRun)("UthanaClient integration", () => {
     const result = await client.characters.createFromFile(`${FIXTURES_DIR}/wrestler.fbx`);
     expect(result.character_id).toBeTruthy();
     expect(result.url).toBeTruthy();
-    expect(result.auto_rig_confidence).not.toBeNull();
-    expect(result.auto_rig_confidence).toBeGreaterThan(0.5);
+    // A repeat run of this suite can match duplicate detection, which returns
+    // null ("not checked"). Only a fresh check returns a score.
+    if (result.auto_rig_confidence !== null && result.auto_rig_confidence !== undefined) {
+      expect(result.auto_rig_confidence).toBeGreaterThan(0.5);
+    }
+
+    // A repeat upload is always a duplicate: same character, no score.
+    const repeat = await client.characters.createFromFile(`${FIXTURES_DIR}/wrestler.fbx`);
+    expect(repeat.character_id).toBe(result.character_id);
+    expect(repeat.auto_rig_confidence).toBeNull();
 
     const data = await client.characters.download(result.character_id, { output_format: "fbx" });
     expect(data.byteLength).toBeGreaterThan(0);
