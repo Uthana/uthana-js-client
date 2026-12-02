@@ -167,9 +167,6 @@ export class OrgModule extends BaseModule {
       UPLOAD_POLICY_TIMEOUT_SECONDS,
       timeoutSeconds ?? this._client.timeout,
     );
-    if (!Number.isFinite(policyTimeout) || policyTimeout <= 0) {
-      throw new Error("Upload timeoutSeconds must be positive");
-    }
     // A failed advisory lookup leaves enforcement to the multipart upload endpoint.
     const limit = await this.getUploadLimit(category, policyTimeout).catch(() => null);
     if (limit != null && sizeBytes > limit) {
