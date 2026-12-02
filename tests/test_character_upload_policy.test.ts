@@ -59,25 +59,18 @@ it.each([
   expect(deadline.mock.calls).toEqual([[lookupTimeout * 1000], [timeout * 1000]]);
 });
 
-it.each([0, 60])(
-  "still uploads after an unclassified policy error (timeout %s)",
-  async (timeoutSeconds) => {
-    const client = new UthanaClient("synthetic");
-    vi.spyOn(client.org, "getUploadLimit").mockRejectedValueOnce(new Error("Policy unavailable"));
-    const request = vi
-      .fn()
-      .mockResolvedValueOnce(
-        Response.json({ data: { create_character: { character: { id: "ch1" } } } }),
-      );
-    vi.stubGlobal("fetch", request);
-    await expect(
-      client.characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70), {
-        timeoutSeconds,
-      }),
-    ).resolves.toMatchObject({ character_id: "ch1" });
-    expect(request).toHaveBeenCalledTimes(1);
-  },
-);
+it("stops before sending a file after an unexpected policy lookup error", async () => {
+  const client = new UthanaClient("synthetic");
+  const error = new Error("Policy client misconfigured");
+  vi.spyOn(client.org, "getUploadLimit").mockRejectedValueOnce(error);
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(
+    client.characters.createFromBytes("character.glb", Uint8Array.of(103, 108, 84, 70)),
+  ).rejects.toBe(error);
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 it("captures image bytes before checking the organization policy", async () => {
   const request = vi
