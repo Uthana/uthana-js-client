@@ -2,12 +2,13 @@
  * (c) Copyright 2026 Uthana, Inc. All Rights Reserved
  */
 
-import { UthanaError } from "../errors";
+import { UthanaError, isAmbiguousTransportError } from "../errors";
 import type { UthanaClient } from "../client";
 import { GET_ORG, GET_PRICES, GET_USAGE, GET_USER } from "../graphql";
 import type { LedgerEntry, LedgerOptions, Org, PaygPrice, User } from "../types";
 import { BaseModule } from "./base";
 
+const UPLOAD_POLICY_TIMEOUT_SECONDS = 5;
 const LEDGER_MAX_LIMIT = 500;
 const LEDGER_HISTORY_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -133,6 +134,65 @@ export class OrgModule extends BaseModule {
   /** Get current organization information including quota. */
   async getOrg(): Promise<Org> {
     return this._client._graphql<Org>(GET_ORG, {}, { path: "org", pathDefault: {} });
+  }
+
+  /** Return the organization's upload limit in bytes when available. */
+  async getUploadLimit(category: string, timeoutSeconds?: number): Promise<number | null> {
+    const policies: unknown = await this._client._graphql(
+      "query { org { upload_limits } }",
+      {},
+      { path: "org.upload_limits", timeoutSeconds },
+    );
+    if (!Array.isArray(policies)) return null;
+    for (const policy of policies as unknown[]) {
+      if (
+        policy &&
+        typeof policy === "object" &&
+        "category" in policy &&
+        policy.category === category
+      ) {
+        const limit = "max_bytes" in policy ? policy.max_bytes : null;
+        return typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 ? limit : null;
+      }
+    }
+    return null;
+  }
+
+  async _checkUploadSize(
+    category: string,
+    sizeBytes: number,
+    timeoutSeconds?: number,
+  ): Promise<void> {
+    let limit: number | null;
+    try {
+      limit = await this.getUploadLimit(
+        category,
+        Math.min(UPLOAD_POLICY_TIMEOUT_SECONDS, timeoutSeconds ?? this._client.timeout),
+      );
+    } catch (error) {
+      // Graffle wraps GraphQL execution errors and failures decoding the response.
+      const context = error instanceof Error && "context" in error ? error.context : null;
+      const isResponseError =
+        context !== null &&
+        typeof context === "object" &&
+        "hookName" in context &&
+        (context.hookName === "unpack" || context.hookName === "decode");
+      // Unavailable policy metadata leaves enforcement to the upload API.
+      if (
+        error instanceof UthanaError ||
+        isAmbiguousTransportError(error) ||
+        isResponseError ||
+        (error instanceof Error && error.name === "ContextualAggregateError")
+      ) {
+        return;
+      }
+      throw error;
+    }
+    if (limit != null && sizeBytes > limit) {
+      throw new Error(
+        `Your organization can upload files up to ${limit / (1024 * 1024)} MiB for ${category.replaceAll("_", " ")}. Choose a smaller file.`,
+      );
+    }
   }
 
   /** Get account quotas, subscription state, PAYG balance, and current prices. */

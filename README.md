@@ -342,6 +342,8 @@ function UploadVideo() {
 
 ## Characters
 
+Character mesh and image uploads check the organization's advertised size limit before sending the file. Caller-specified size bounds still apply.
+
 ```ts
 // Upload a character (GLB or FBX)
 const result = await client.characters.createFromFile(file, {

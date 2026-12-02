@@ -1,5 +1,6 @@
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import type { CharacterPage, AssetPageOptions, ModifyCharacterParams } from "@uthana/client";
+import { UthanaError } from "@uthana/client";
 /**
  * (c) Copyright 2026 Uthana, Inc. All Rights Reserved
  */
@@ -228,6 +229,7 @@ export function useUthanaCreateCharacter() {
       } catch (e) {
         setError(e instanceof Error ? e : new Error(String(e)));
         setStatus("error");
+        if (e instanceof UthanaError && e.kind === "uncertain") invalidate();
       }
     },
     [client, invalidate],

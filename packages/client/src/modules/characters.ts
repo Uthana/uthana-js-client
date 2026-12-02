@@ -34,6 +34,8 @@ import {
 } from "../utils";
 import { BaseModule } from "./base";
 
+const DEFAULT_IMAGE_SNAPSHOT_MAX_BYTES = 16 * 1024 * 1024;
+
 type OnPreviewsReady = (
   previews: { key: string; url: string }[],
 ) => string | null | undefined | Promise<string | null | undefined>;
@@ -126,6 +128,7 @@ export class CharactersModule extends BaseModule {
       prepared.variables.name = options.name;
     }
     const blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
+    await this._client.org._checkUploadSize("character_mesh", blob.size, timeoutSeconds);
     const result = await this._client._graphqlUpload<Record<string, unknown>>(
       CREATE_CHARACTER,
       prepared.variables,
@@ -234,7 +237,7 @@ export class CharactersModule extends BaseModule {
       timeoutSeconds = 360,
     }: { maxBytes?: number; timeoutSeconds?: number } = {},
   ): Promise<CharacterPreviewResult> {
-    const maxBytes = maxBytesOption ?? 16 * 1024 * 1024;
+    const maxBytes = maxBytesOption ?? DEFAULT_IMAGE_SNAPSHOT_MAX_BYTES;
     if (!Number.isInteger(maxBytes) || maxBytes < 1) {
       throw new Error("Image snapshots require a positive maxBytes limit");
     }
@@ -252,6 +255,7 @@ export class CharactersModule extends BaseModule {
       throw new Error("Image snapshot must be nonempty bytes and fit maxBytes");
     }
     const blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
+    await this._client.org._checkUploadSize("character_image", blob.size, timeoutSeconds);
     const data = await this._client._graphqlUpload<{
       character_id?: string;
       image?: { key?: string; url?: string };
@@ -455,6 +459,7 @@ export class CharactersModule extends BaseModule {
 
     if (name != null) variables.name = name;
 
+    await this._client.org._checkUploadSize("character_mesh", blob.size, timeoutSeconds);
     const result = await this._client._graphqlUpload<Record<string, unknown>>(
       CREATE_CHARACTER,
       variables,
@@ -504,6 +509,7 @@ export class CharactersModule extends BaseModule {
       fileValue = file;
       uploadFilename = file instanceof File ? file.name : "image.png";
     }
+    await this._client.org._checkUploadSize("character_image", fileValue.size);
     const { character_id, image } = await this._client._graphqlUpload<{
       character_id: string;
       image: { key: string; url: string };
