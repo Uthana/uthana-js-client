@@ -5,6 +5,7 @@
  */
 
 import React from "react";
+import { UthanaError } from "@uthana/client";
 import { QueryClient, QueryClientProvider, dehydrate, hydrate } from "@tanstack/react-query";
 import {
   UthanaProvider,
@@ -301,6 +302,23 @@ describe("React hooks", () => {
       rerig_target: undefined,
       include_fingers: undefined,
     });
+  });
+
+  it("refreshes mounted characters when an upload outcome is uncertain", async () => {
+    const error = new UthanaError(502, "Missing upload receipt", "uncertain");
+    mockClient.characters.createFromFile.mockRejectedValueOnce(error);
+    const { result } = renderHook(
+      () => ({ list: useUthanaCharacters(), upload: useUthanaCreateCharacter() }),
+      { wrapper: createWrapper() },
+    );
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+    const reads = mockClient.characters.list.mock.calls.length;
+    await act(async () => {
+      await result.current.upload.create({ from: "file", file: "character.glb" });
+    });
+
+    expect(result.current.upload.error).toBe(error);
+    await waitFor(() => expect(mockClient.characters.list).toHaveBeenCalledTimes(reads + 1));
   });
 
   it("useUthanaCreateCharacter.generate calls createFromPrompt for prompt flow", async () => {
