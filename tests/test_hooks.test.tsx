@@ -31,6 +31,7 @@ import {
   useUthanaTtm,
   useUthanaUser,
   useUthanaVtm,
+  useUthanaItp,
 } from "@uthana/react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,6 +107,7 @@ const { mockClient } = vi.hoisted(() => {
         isAllowed: mockMotionDownloadAllowed,
       },
       ttm: { create: mockTtmCreate },
+      itp: { create: vi.fn().mockResolvedValue({ id: "pose-job", status: "READY" }) },
       vtm: { create: mockVtmCreate },
     },
   };
@@ -466,6 +468,14 @@ describe("React hooks", () => {
       expect.objectContaining({ prompt: "a person walking" }),
     );
     expect(result.current.data?.motion_id).toBe("m99");
+  });
+
+  it("submits the selected pose image with the caller's request ID", async () => {
+    const { result } = renderHook(() => useUthanaItp(), { wrapper: createWrapper() });
+    const file = new Blob(["image"]);
+    result.current.mutate({ file, request_id: "one-pose" });
+    await waitFor(() => expect(result.current.data?.id).toBe("pose-job"));
+    expect(mockClient.itp.create).toHaveBeenCalledWith(file, { request_id: "one-pose" });
   });
 
   it("useUthanaVtm calls vtm.create on mutate", async () => {

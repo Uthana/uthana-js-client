@@ -14,6 +14,7 @@ import { MotionDownloadsModule } from "./modules/motionDownloads";
 import { MotionsModule } from "./modules/motions";
 import { OrgModule } from "./modules/org";
 import { TtmModule } from "./modules/ttm";
+import { ItpModule } from "./modules/itp";
 import { VtmModule } from "./modules/vtm";
 import type { CreateCharacterResult, ModelType, OutputFormat } from "./types";
 import { DEFAULT_TIMEOUT } from "./types";
@@ -40,6 +41,7 @@ export interface UthanaClientOptions {
 /**
  * Main client for the Uthana API. Use modules for organized access:
  * - ttm: text to motion
+ * - itp: image to pose
  * - vtm: video to motion
  * - characters: character management
  * - motions: motion management
@@ -54,6 +56,7 @@ export class UthanaClient {
   private readonly _maxMutationResponseBytes: number | null;
 
   readonly ttm: TtmModule;
+  readonly itp: ItpModule;
   readonly vtm: VtmModule;
   readonly characters: CharactersModule;
   readonly motions: MotionsModule;
@@ -107,6 +110,7 @@ export class UthanaClient {
       .use(Throws);
 
     this.ttm = new TtmModule(this);
+    this.itp = new ItpModule(this);
     this.vtm = new VtmModule(this);
     this.characters = new CharactersModule(this);
     this.motions = new MotionsModule(this);

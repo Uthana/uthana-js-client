@@ -82,6 +82,10 @@ type CreateCharacterPayload {
   auto_rig_confidence: Float
 }
 
+type CreateImageToPose {
+  job: Job!
+}
+
 type CreateVideoToMotionPayload {
   job: Job
 }
@@ -127,6 +131,12 @@ type Mutation {
     rerig_target: String
     include_fingers: Boolean
   ): CreateCharacterPayload
+  create_image_to_pose(
+    file: Upload!
+    motion_name: String!
+    character_id: String
+    request_id: String
+  ): CreateImageToPose
   create_video_to_motion(
     file: Upload!
     motion_name: String!
