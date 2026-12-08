@@ -340,6 +340,23 @@ function UploadVideo() {
 }
 ```
 
+## Image to pose (itp)
+
+Submit one PNG, JPEG, or WebP with a clearly visible person (up to 20 MiB and 20 megapixels). A successful pose costs $0.025. The returned job ID works with `client.jobs.get` and `client.jobs.wait`.
+
+```ts
+// Node.js
+import { readFile } from "node:fs/promises";
+
+const image = await readFile("wave.jpg");
+const job = await client.itp.createFromBytes("wave.jpg", image, { request_id: "wave-01" });
+const finished = await client.jobs.wait(job.id);
+```
+
+In the browser, pass a selected `File` directly to `client.itp.create(file, options)`. In React, initialize `const pose = useUthanaItp()` inside a component under `UthanaProvider`, then call `pose.mutate({ file, motion_name: "Wave", request_id: "wave-01" })` in the file handler. Import the hook from `@uthana/react`. Both interfaces accept an optional `character_id`.
+
+Reuse a request ID with identical inputs when recovering a submission. If the job reports no person detected, choose a clearer image and use a new request ID.
+
 ## Characters
 
 Character mesh and image uploads check the organization's advertised size limit before sending the file. Caller-specified size bounds still apply.
@@ -773,6 +790,7 @@ try {
 | `useUthanaOrg`                               | Get org                                   |
 | `useUthanaTtm`                               | Text-to-motion sync mutation              |
 | `useUthanaCreateTtmJob`                      | Text-to-motion 3.0 async job mutation     |
+| `useUthanaItp`                               | Image-to-pose mutation                    |
 | `useUthanaVtm`                               | Video-to-motion mutation                  |
 | `useUthanaLocomotionStyles`                  | List locomotion `style_id` values         |
 | `useUthanaCreateLocomotion`                  | Create locomotion mutation                |

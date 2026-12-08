@@ -83,6 +83,13 @@ export interface MotionDownloadRecord {
   motion?: Motion | null;
 }
 
+/** A request ID can recover a pose submission with the same image, name and character. */
+export interface ImageToPoseOptions {
+  motion_name?: string | null;
+  character_id?: string | null;
+  request_id?: string | null;
+}
+
 /** Job object from jobs.get, jobs.list, or vtm.create. Poll until status is FINISHED or FAILED. */
 export interface Job {
   id?: string;
@@ -94,6 +101,9 @@ export interface Job {
   ended?: string | null;
   result?: Record<string, unknown> | null;
 }
+
+/** A submitted pose always has an ID for polling. */
+export type ImageToPoseResult = Job & { id: string };
 
 /** Result of ttm.create or motions.bakeWithChanges mutation. */
 export interface TextToMotionResult {
