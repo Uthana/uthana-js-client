@@ -42,6 +42,31 @@ describe("image-to-pose uploads", () => {
     },
   );
 
+  it.each([
+    [".png", undefined, "pose"],
+    ["  .jpg", undefined, "pose"],
+    ["a".repeat(201) + ".webp", undefined, "pose"],
+    ["😀".repeat(200) + ".png", undefined, "😀".repeat(200)],
+    [".png", "Wave", "Wave"],
+    ["wave.jpg", "", ""],
+    ["wave.jpg", "a".repeat(201), "a".repeat(201)],
+  ])(
+    "uses a fallback only for unusable derived names (case %#)",
+    async (filename, motionName, expected) => {
+      const upload = vi
+        .spyOn(client, "_graphqlUpload")
+        .mockResolvedValue({ id: "job1", status: "READY" });
+      try {
+        await client.itp.createFromBytes(filename, new Uint8Array([1]), {
+          motion_name: motionName,
+        });
+        expect(upload.mock.calls[0][1].motion_name).toBe(expected);
+      } finally {
+        upload.mockRestore();
+      }
+    },
+  );
+
   it("rejects empty and oversized snapshots before a request", async () => {
     const send = vi.fn();
     vi.stubGlobal("fetch", send);

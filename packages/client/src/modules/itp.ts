@@ -5,6 +5,15 @@ import { basename, stem } from "../utils";
 import { BaseModule } from "./base";
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_MOTION_NAME_CHARACTERS = 200;
+
+function defaultMotionName(filename: string): string {
+  const name = stem(filename);
+  if (!name.trim() || Array.from(name).length > MAX_MOTION_NAME_CHARACTERS) {
+    return "pose";
+  }
+  return name;
+}
 
 function checkImageSize(size: number): void {
   if (size === 0 || size > MAX_IMAGE_BYTES) {
@@ -44,7 +53,7 @@ export class ItpModule extends BaseModule {
   ): Promise<ImageToPoseResult> {
     const filename = basename(name.replaceAll("\\", "/"));
     const variables = {
-      motion_name: options?.motion_name ?? stem(filename),
+      motion_name: options?.motion_name ?? defaultMotionName(filename),
       character_id: options?.character_id,
       request_id: options?.request_id,
     };
