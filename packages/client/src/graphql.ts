@@ -196,6 +196,14 @@ mutation TrimMotion($motion_id: String!, $name: String!, $start: Float!, $end: F
 }
 `;
 
+export const MIRROR_MOTION = `
+mutation MirrorMotion($motion_id: String!, $motion_name: String) {
+  mirror_motion(motion_id: $motion_id, motion_name: $motion_name) {
+    motion { id name }
+  }
+}
+`;
+
 export const CREATE_ENHANCED_STITCHED_MOTION = `
 mutation CreateEnhancedStitchedMotion($stitch_input: MotionStitchInput!) {
   create_enhanced_stitched_motion(stitch_input: $stitch_input) {
