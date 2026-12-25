@@ -18,7 +18,10 @@ function defaultMotionName(filename: string): string {
 export class ItpModule extends BaseModule {
   /** Submit a browser File or Blob. Poll the returned ID with jobs.wait(). */
   async create(file: Blob, options?: ImageToPoseOptions): Promise<ImageToPoseResult> {
-    if (!(file instanceof Blob)) {
+    try {
+      // The native Blob method checks the underlying type across browser windows.
+      Blob.prototype.slice.call(file, 0, 0);
+    } catch {
       throw new UthanaError(400, "Pass a File or Blob, or use createFromBytes.", "client");
     }
     const name = "name" in file && typeof file.name === "string" ? file.name : "pose";

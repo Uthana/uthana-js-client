@@ -1,4 +1,5 @@
 import { UthanaClient } from "@uthana/client";
+import { JSDOM } from "jsdom";
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,28 @@ const client = new UthanaClient("synthetic-key");
 afterEach(() => vi.unstubAllGlobals());
 
 describe("image-to-pose uploads", () => {
+  it("accepts a File selected in another browser window", async () => {
+    const browser = new JSDOM("<iframe></iframe>");
+    const frame = browser.window.frames[0];
+    const bytes = imageBytes("jpeg");
+    const file = Object.assign(new frame.File([bytes], "pose.jpg"), {
+      // jsdom does not implement Blob.arrayBuffer.
+      arrayBuffer: async () => bytes.buffer,
+    });
+    vi.stubGlobal("Blob", browser.window.Blob);
+    expect(file).not.toBeInstanceOf(Blob);
+    const upload = vi
+      .spyOn(client, "_graphqlUpload")
+      .mockResolvedValue({ id: "job1", status: "READY" });
+    try {
+      await expect(client.itp.create(file)).resolves.toEqual({ id: "job1", status: "READY" });
+      expect(upload.mock.calls[0][3]).toBe(file);
+    } finally {
+      upload.mockRestore();
+      browser.window.close();
+    }
+  });
+
   it.each(["browser", "node"])(
     "submits the %s snapshot and returns a pollable job",
     async (source) => {
