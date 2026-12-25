@@ -78,78 +78,79 @@ function hasWebpAnimation(data: DataView): boolean {
   return false;
 }
 
-function jpegEnd(
+function readJpegPicture(
   bytes: Uint8Array<ArrayBuffer>,
   data: DataView,
   start: number,
-  limit: number,
-): number | undefined {
+): { offset: number; isComplete: boolean } {
   // Walk segments and scans so embedded thumbnails cannot supply the primary image's end marker.
   let offset = start + 2;
   let isScan = false;
   let hasScanData = false;
-  while (offset < limit) {
+  while (offset < bytes.length) {
     if (isScan) {
       const nextMarker = bytes.indexOf(0xff, offset);
-      if (nextMarker === -1 || nextMarker >= limit) {
-        return undefined;
+      if (nextMarker === -1) {
+        return { offset: bytes.length, isComplete: false };
       }
       hasScanData ||= nextMarker > offset;
       offset = nextMarker;
     } else if (bytes[offset] !== 0xff) {
-      return undefined;
+      return { offset, isComplete: false };
     }
-    while (offset < limit && bytes[offset] === 0xff) {
+    const markerStart = offset;
+    while (offset < bytes.length && bytes[offset] === 0xff) {
       offset += 1;
-    }
-    if (offset === limit) {
-      return undefined;
     }
     const marker = bytes[offset];
     offset += 1;
     if (marker === undefined) {
-      return undefined;
+      return { offset: bytes.length, isComplete: false };
     }
     if (isScan && (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7))) {
       hasScanData ||= marker === 0x00;
       continue; // An escaped data byte or restart marker.
     }
     if (marker === 0xd9) {
-      return hasScanData ? offset : undefined;
+      return { offset, isComplete: hasScanData };
     }
-    if (marker === 0xd8 || marker === 0x00 || offset + 2 > limit) {
-      return undefined;
+    if (marker === 0xd8) {
+      return { offset: markerStart, isComplete: false };
+    }
+    if (marker === 0x00 || offset + 2 > bytes.length) {
+      return { offset, isComplete: false };
     }
     if (marker === 0x01) {
       continue; // Standalone temporary marker used by arithmetic coding.
     }
     const length = data.getUint16(offset);
-    if (length < 2 || offset + length > limit) {
-      return undefined;
+    if (length < 2 || offset + length > bytes.length) {
+      return { offset, isComplete: false };
     }
     offset += length;
     isScan = marker === 0xda;
   }
-  return undefined;
+  return { offset, isComplete: false };
 }
 
 function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
-  const end = jpegEnd(bytes, data, 0, bytes.length);
-  if (end === undefined) {
+  const primary = readJpegPicture(bytes, data, 0);
+  if (!primary.isComplete) {
     return false;
   }
-  let candidate: number | undefined;
-  for (let next = bytes.indexOf(0xff, end); next !== -1; next = bytes.indexOf(0xff, next + 1)) {
+  for (let next = bytes.indexOf(0xff, primary.offset); next !== -1; ) {
     if (bytes[next + 1] !== 0xd8) {
+      next = bytes.indexOf(0xff, next + 1);
       continue;
     }
-    // Bound each candidate by the next start marker so scanning padding stays linear.
-    if (candidate !== undefined && jpegEnd(bytes, data, candidate, next) !== undefined) {
+    const candidate = readJpegPicture(bytes, data, next);
+    if (candidate.isComplete) {
       return false;
     }
-    candidate = next;
+    // Resume past parsed segments, including any embedded thumbnails.
+    next = bytes.indexOf(0xff, candidate.offset);
   }
-  return candidate === undefined || jpegEnd(bytes, data, candidate, bytes.length) === undefined;
+  return true;
 }
 
 export async function validatePoseImage(image: Blob): Promise<void> {
