@@ -102,8 +102,8 @@ export interface Job {
   result?: Record<string, unknown> | null;
 }
 
-/** A submitted pose always has an ID for polling. */
-export type ImageToPoseResult = Job & { id: string };
+/** A submitted pose includes its job ID and status. */
+export type ImageToPoseResult = Job & { id: string; status: string };
 
 /** Result of ttm.create or motions.bakeWithChanges mutation. */
 export interface TextToMotionResult {

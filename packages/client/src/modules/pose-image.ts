@@ -69,24 +69,29 @@ function mpfImageSpans(data: DataView, start: number, end: number): JpegMetadata
   if (last > end) {
     return undefined;
   }
+  let imageCount: number | undefined;
+  let spans: JpegMetadata["mpf"];
   for (let offset = first; offset < last; offset += 12) {
-    const isMpfEntryType =
-      data.getUint16(offset, isLittleEndian) === 0xb002 &&
-      data.getUint16(offset + 2, isLittleEndian) === 7 &&
-      data.getUint32(offset + 4, isLittleEndian) === 32;
+    const tag = data.getUint16(offset, isLittleEndian);
+    const kind = data.getUint16(offset + 2, isLittleEndian);
+    const size = data.getUint32(offset + 4, isLittleEndian);
     const entriesPointer = data.getUint32(offset + 8, isLittleEndian);
+    if (tag === 0xb001 && kind === 4 && size === 1) {
+      // NumberOfImages is stored in the value field.
+      imageCount = entriesPointer;
+    }
     const entries = start + entriesPointer;
-    if (isMpfEntryType && entriesPointer >= 8 && entries + 32 <= end) {
+    if (tag === 0xb002 && kind === 7 && size === 32 && entriesPointer >= 8 && entries + 32 <= end) {
       if (data.getUint32(entries + 8, isLittleEndian) !== 0) {
         return undefined;
       }
       const primaryLength = data.getUint32(entries + 4, isLittleEndian);
       const length = data.getUint32(entries + 20, isLittleEndian);
       const auxiliary = start + data.getUint32(entries + 24, isLittleEndian);
-      return [primaryLength, auxiliary, auxiliary + length];
+      spans = [primaryLength, auxiliary, auxiliary + length];
     }
   }
-  return undefined;
+  return imageCount === 2 ? spans : undefined;
 }
 
 export function checkPoseImageSize(size: number): void {
