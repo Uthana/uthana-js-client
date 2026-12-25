@@ -215,6 +215,13 @@ describe("image-to-pose uploads", () => {
     const pngWithoutPixels = new Uint8Array([...png.subarray(0, 33), ...png.subarray(-12)]);
     const jpeg = imageBytes("jpeg");
     const truncatedJpeg = jpeg.slice(0, -8);
+    const hdr = imageBytes("ultraHdrJpeg");
+    const auxiliary = Buffer.from(hdr).lastIndexOf(Buffer.from([0xff, 0xd8]));
+    const shiftedGainMap = new Uint8Array([
+      ...hdr.subarray(0, auxiliary),
+      0,
+      ...hdr.subarray(auxiliary),
+    ]);
     const scanHeader = Buffer.from(jpeg).indexOf(Buffer.from([0xff, 0xda])) + 2;
     const scanData = scanHeader + new DataView(jpeg.buffer).getUint16(scanHeader);
     const jpegWithoutPixels = new Uint8Array([...jpeg.subarray(0, scanData), 0xff, 0xd9]);
@@ -224,6 +231,7 @@ describe("image-to-pose uploads", () => {
     const invalid = [
       [imageBytes("gif"), "readable"],
       [truncatedJpeg, "readable"],
+      [shiftedGainMap, "readable"],
       [jpegWithoutPixels, "readable"],
       [new Uint8Array([...truncatedJpeg, ...jpeg]), "readable"],
       [new Uint8Array([...jpeg, ...jpeg]), "readable"],

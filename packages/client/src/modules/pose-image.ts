@@ -9,6 +9,52 @@ const XMP_HEADER = "http://ns.adobe.com/xap/1.0/\0";
 const HDR_GAIN_MAP_NAMESPACE = "http://ns.adobe.com/hdr-gain-map/1.0/";
 const ISO_GAIN_MAP_HEADER = "urn:iso:std:iso:ts:21496:-1\0";
 
+type JpegMetadata = {
+  hasGainMapMarker: boolean;
+  auxiliarySpan?: [start: number, end: number];
+};
+
+function mpfAuxiliarySpan(
+  data: DataView,
+  start: number,
+  end: number,
+): [number, number] | undefined {
+  // MPEntry is a TIFF tag containing two 16-byte records for the image and gain map.
+  if (end - start < 8) {
+    return undefined;
+  }
+  const order = data.getUint16(start);
+  const isLittleEndian = order === 0x4949;
+  if ((order !== 0x4d4d && !isLittleEndian) || data.getUint16(start + 2, isLittleEndian) !== 42) {
+    return undefined;
+  }
+  const pointer = data.getUint32(start + 4, isLittleEndian);
+  const directory = start + pointer;
+  if (pointer < 8 || directory + 2 > end) {
+    return undefined;
+  }
+  const count = data.getUint16(directory, isLittleEndian);
+  const first = directory + 2;
+  const last = first + 12 * count;
+  if (last > end) {
+    return undefined;
+  }
+  for (let offset = first; offset < last; offset += 12) {
+    const isMpfEntryType =
+      data.getUint16(offset, isLittleEndian) === 0xb002 &&
+      data.getUint16(offset + 2, isLittleEndian) === 7 &&
+      data.getUint32(offset + 4, isLittleEndian) === 32;
+    const entriesPointer = data.getUint32(offset + 8, isLittleEndian);
+    const entries = start + entriesPointer;
+    if (isMpfEntryType && entriesPointer >= 8 && entries + 32 <= end) {
+      const length = data.getUint32(entries + 20, isLittleEndian);
+      const auxiliary = start + data.getUint32(entries + 24, isLittleEndian);
+      return [auxiliary, auxiliary + length];
+    }
+  }
+  return undefined;
+}
+
 export function checkPoseImageSize(size: number): void {
   if (size === 0 || size > MAX_IMAGE_BYTES) {
     throw new UthanaError(400, "Choose a nonempty pose image of at most 20 MiB.", "client");
@@ -85,13 +131,13 @@ function readJpegPicture(
   bytes: Uint8Array<ArrayBuffer>,
   data: DataView,
   start: number,
-): { offset: number; isComplete: boolean; hasGainMap?: boolean } {
+  metadata: JpegMetadata,
+): { offset: number; isComplete: boolean } {
   // Walk segments and scans so embedded thumbnails cannot supply the primary image's end marker.
   let offset = start + 2;
   let isScan = false;
   let hasFrame = false;
   let hasScanData = false;
-  let hasGainMap = false;
   while (offset < bytes.length) {
     if (isScan) {
       const nextMarker = bytes.indexOf(0xff, offset);
@@ -117,7 +163,7 @@ function readJpegPicture(
       continue; // An escaped data byte or restart marker.
     }
     if (marker === 0xd9) {
-      return { offset, isComplete: hasScanData, hasGainMap };
+      return { offset, isComplete: hasScanData };
     }
     if (marker === 0xd8) {
       return { offset: markerStart, isComplete: false };
@@ -132,14 +178,16 @@ function readJpegPicture(
     if (length < 2 || offset + length > bytes.length) {
       return { offset, isComplete: false };
     }
-    if (start === 0 && (marker === 0xe1 || marker === 0xe2)) {
-      const metadata = new TextDecoder().decode(bytes.subarray(offset + 2, offset + length));
-      hasGainMap ||=
-        (marker === 0xe1 &&
-          metadata.startsWith(XMP_HEADER) &&
-          metadata.includes(HDR_GAIN_MAP_NAMESPACE) &&
-          metadata.includes("GainMap")) ||
-        (marker === 0xe2 && metadata.startsWith(ISO_GAIN_MAP_HEADER));
+    if (marker === 0xe1 || marker === 0xe2) {
+      const segment = new TextDecoder().decode(bytes.subarray(offset + 2, offset + length));
+      if (marker === 0xe1 && segment.startsWith(XMP_HEADER)) {
+        metadata.hasGainMapMarker ||= segment.includes(HDR_GAIN_MAP_NAMESPACE);
+      } else if (marker === 0xe2) {
+        metadata.hasGainMapMarker ||= segment.startsWith(ISO_GAIN_MAP_HEADER);
+        if (segment.startsWith("MPF\0")) {
+          metadata.auxiliarySpan = mpfAuxiliarySpan(data, offset + 6, offset + length);
+        }
+      }
     }
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       if (length < 11 || length !== 8 + 3 * data.getUint8(offset + 7)) {
@@ -160,22 +208,29 @@ function readJpegPicture(
 }
 
 function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
-  const primary = readJpegPicture(bytes, data, 0);
+  const primaryMetadata: JpegMetadata = { hasGainMapMarker: false };
+  const primary = readJpegPicture(bytes, data, 0, primaryMetadata);
   if (!primary.isComplete) {
     return false;
   }
-  let hasGainMap = Boolean(primary.hasGainMap);
+  let auxiliarySpan = primaryMetadata.hasGainMapMarker ? primaryMetadata.auxiliarySpan : undefined;
   for (let next = bytes.indexOf(0xff, primary.offset); next !== -1; ) {
     if (bytes[next + 1] !== 0xd8) {
       next = bytes.indexOf(0xff, next + 1);
       continue;
     }
-    const candidate = readJpegPicture(bytes, data, next);
+    const metadata: JpegMetadata = { hasGainMapMarker: false };
+    const candidate = readJpegPicture(bytes, data, next, metadata);
     if (candidate.isComplete) {
-      if (!hasGainMap) {
+      if (
+        !metadata.hasGainMapMarker ||
+        auxiliarySpan === undefined ||
+        auxiliarySpan[0] !== next ||
+        auxiliarySpan[1] !== candidate.offset
+      ) {
         return false;
       }
-      hasGainMap = false;
+      auxiliarySpan = undefined;
     }
     // Resume past parsed segments, including any embedded thumbnails.
     next = bytes.indexOf(0xff, candidate.offset);
