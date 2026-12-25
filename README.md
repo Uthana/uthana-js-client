@@ -350,15 +350,16 @@ An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) meta
 import { readFile } from "node:fs/promises";
 
 const image = await readFile("wave.jpg");
-const job = await client.itp.createFromBytes("wave.jpg", image, { request_id: "wave-01" });
+const requestId = crypto.randomUUID();
+const job = await client.itp.createFromBytes("wave.jpg", image, { request_id: requestId });
 const finished = await client.jobs.wait(job.id);
 ```
 
-In the browser, pass a selected `File` directly to `client.itp.create(file, options)`. In React, initialize `const pose = useUthanaItp()` inside a component under `UthanaProvider`, then call `pose.mutate({ file, motion_name: "Wave", request_id: "wave-01" })` in the file handler. Import the hook from `@uthana/react`. Both interfaces accept an optional `character_id`.
+In the browser, pass a selected `File` directly to `client.itp.create(file, options)`. In React, initialize `const pose = useUthanaItp()` inside a component under `UthanaProvider`, then call `pose.mutate({ file, motion_name: "Wave", request_id: crypto.randomUUID() })` for each new submission. Import the hook from `@uthana/react`. Both interfaces accept an optional `character_id`.
 
 The SDK checks image type, byte size, dimensions, and the presence of image data before upload. The Uthana API decodes the image and makes the final decision on accepting it.
 
-Reuse a request ID with identical inputs when recovering a submission. If the job reports no person detected, choose a clearer image and use a new request ID.
+Save the request ID with its inputs if you need to recover a submission. Reuse that ID with identical inputs. If the job reports no person detected, choose a clearer image and use a new request ID.
 
 ## Characters
 

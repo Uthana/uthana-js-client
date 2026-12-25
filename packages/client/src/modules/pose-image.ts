@@ -8,6 +8,8 @@ const UNREADABLE_IMAGE = "Choose a readable PNG, JPEG, or WebP pose image.";
 const ANIMATED_IMAGE = "Choose a still pose image. Export one frame as PNG, JPEG, or WebP.";
 const XMP_HEADER = "http://ns.adobe.com/xap/1.0/\0";
 const HDR_GAIN_MAP_NAMESPACE = "http://ns.adobe.com/hdr-gain-map/1.0/";
+const XMP_CONTAINER_NAMESPACE = "http://ns.google.com/photos/1.0/container/";
+const XMP_CONTAINER_ITEM_NAMESPACE = "http://ns.google.com/photos/1.0/container/item/";
 const ISO_GAIN_MAP_HEADER = "urn:iso:std:iso:ts:21496:-1\0";
 
 type JpegMetadata = {
@@ -16,34 +18,55 @@ type JpegMetadata = {
   mpf?: [primaryLength: number, auxiliaryStart: number, auxiliaryEnd: number];
 };
 
-function hasXmpGainMapVersion(packet: string): boolean {
+function hasXmpGainMapMetadata(packet: string, primary: boolean): boolean {
   const parser = new SaxesParser({ xmlns: true });
-  let found = false;
-  let text: string | undefined;
+  let hasVersion = false;
+  let declaresGainMap = false;
+  let inDirectory = false;
+  let inItem = false;
+  let text = "";
+  const readProperty = (uri: string, name: string, value: string) => {
+    if (uri === HDR_GAIN_MAP_NAMESPACE && name === "Version" && value.trim() === "1.0") {
+      hasVersion = true;
+    }
+    if (
+      inItem &&
+      uri === XMP_CONTAINER_ITEM_NAMESPACE &&
+      name === "Semantic" &&
+      value.trim() === "GainMap"
+    ) {
+      declaresGainMap = true;
+    }
+  };
   parser.on("doctype", () => {
     throw new Error("A JPEG XMP packet cannot contain a document type declaration");
   });
   parser.on("opentag", (tag) => {
-    found ||= Object.values(tag.attributes).some(
-      (attribute) =>
-        attribute.uri === HDR_GAIN_MAP_NAMESPACE &&
-        attribute.local === "Version" &&
-        attribute.value.trim() === "1.0",
-    );
-    text = tag.uri === HDR_GAIN_MAP_NAMESPACE && tag.local === "Version" ? "" : undefined;
+    if (tag.uri === XMP_CONTAINER_NAMESPACE) {
+      if (tag.local === "Directory") inDirectory = true;
+      if (tag.local === "Item" && inDirectory) inItem = true;
+    }
+    for (const attribute of Object.values(tag.attributes)) {
+      readProperty(attribute.uri, attribute.local, attribute.value);
+    }
+    text = "";
   });
   const appendText = (value: string) => {
-    if (text !== undefined) text += value;
+    text += value;
   };
   parser.on("text", appendText);
   parser.on("cdata", appendText);
-  parser.on("closetag", () => {
-    found ||= text?.trim() === "1.0";
-    text = undefined;
+  parser.on("closetag", (tag) => {
+    readProperty(tag.uri, tag.local, text);
+    if (tag.uri === XMP_CONTAINER_NAMESPACE) {
+      if (tag.local === "Directory") inDirectory = false;
+      if (tag.local === "Item") inItem = false;
+    }
+    text = "";
   });
   try {
     parser.write(packet).close();
-    return found;
+    return hasVersion && (!primary || declaresGainMap);
   } catch {
     return false;
   }
@@ -246,7 +269,10 @@ function readJpegPicture(
     if (marker === 0xe1 || marker === 0xe2) {
       const segment = new TextDecoder().decode(bytes.subarray(offset + 2, offset + length));
       if (marker === 0xe1 && segment.startsWith(XMP_HEADER)) {
-        metadata.hasXmpGainMap ||= hasXmpGainMapVersion(segment.slice(XMP_HEADER.length));
+        metadata.hasXmpGainMap ||= hasXmpGainMapMetadata(
+          segment.slice(XMP_HEADER.length),
+          start === 0,
+        );
       } else if (marker === 0xe2) {
         metadata.hasIsoGainMap ||=
           segment.startsWith(ISO_GAIN_MAP_HEADER) &&
