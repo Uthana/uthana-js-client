@@ -6,6 +6,14 @@ import { BaseModule } from "./base";
 import { checkPoseImageSize, validatePoseImage } from "./pose-image";
 
 const MAX_MOTION_NAME_CHARACTERS = 200;
+const arrayBufferLength = Object.getOwnPropertyDescriptor(
+  ArrayBuffer.prototype,
+  "byteLength",
+)!.get!;
+const typedArrayName = Object.getOwnPropertyDescriptor(
+  Object.getPrototypeOf(Uint8Array.prototype),
+  Symbol.toStringTag,
+)!.get!;
 
 function defaultMotionName(filename: string): string {
   const name = stem(filename);
@@ -34,11 +42,17 @@ export class ItpModule extends BaseModule {
     content: Uint8Array | ArrayBuffer,
     options?: ImageToPoseOptions,
   ): Promise<ImageToPoseResult> {
-    if (!(content instanceof Uint8Array || content instanceof ArrayBuffer)) {
+    // Native accessors recognize their underlying types across browser windows.
+    const isByteView = typedArrayName.call(content) === "Uint8Array";
+    let size: number;
+    try {
+      size = isByteView ? content.byteLength : arrayBufferLength.call(content);
+    } catch {
       throw new UthanaError(400, "Pass the pose image as a Uint8Array or ArrayBuffer.", "client");
     }
-    checkPoseImageSize(content.byteLength);
-    const blob = new Blob([content instanceof ArrayBuffer ? content : new Uint8Array(content)]);
+    checkPoseImageSize(size);
+    const snapshot = isByteView ? new Uint8Array(content as Uint8Array) : (content as ArrayBuffer);
+    const blob = new Blob([snapshot]);
     return this.submit(filename, blob, options);
   }
 

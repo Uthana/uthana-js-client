@@ -2,6 +2,7 @@ import { UthanaClient } from "@uthana/client";
 import { JSDOM } from "jsdom";
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const images: Record<string, string> = JSON.parse(
@@ -124,6 +125,26 @@ describe("image-to-pose uploads", () => {
     } finally {
       upload.mockRestore();
       browser.window.close();
+    }
+  });
+
+  it("accepts typed arrays and buffers from another window", async () => {
+    const bytes = imageBytes("jpeg");
+    const view: Uint8Array = runInNewContext("new Uint8Array(bytes)", { bytes });
+    expect(view).not.toBeInstanceOf(Uint8Array);
+    expect(view.buffer).not.toBeInstanceOf(ArrayBuffer);
+    const upload = vi
+      .spyOn(client, "_graphqlUpload")
+      .mockResolvedValue({ id: "job1", status: "READY" });
+    try {
+      for (const content of [view, view.buffer as ArrayBuffer]) {
+        await expect(client.itp.createFromBytes("pose.jpg", content)).resolves.toEqual({
+          id: "job1",
+          status: "READY",
+        });
+      }
+    } finally {
+      upload.mockRestore();
     }
   });
 
