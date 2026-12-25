@@ -32,6 +32,31 @@ function hasPngAnimation(data: DataView): boolean {
   throw new UthanaError(400, UNREADABLE_IMAGE, "client");
 }
 
+function hasWebpAnimation(data: DataView): boolean {
+  const end = 8 + data.getUint32(4, true);
+  if (end > data.byteLength) {
+    throw new UthanaError(400, UNREADABLE_IMAGE, "client");
+  }
+  // Bit 1 of the VP8X feature flags marks an extended WebP as animated.
+  if (data.getUint32(12) === 0x56503858 && (data.getUint8(20) & 0x02) !== 0) {
+    return true;
+  }
+  let offset = 12;
+  let hasImageChunk = false;
+  while (offset + 8 <= end) {
+    const type = data.getUint32(offset);
+    const length = data.getUint32(offset + 4, true);
+    if (length > 0 && (type === 0x56503820 || type === 0x5650384c)) {
+      hasImageChunk = true; // VP8 or VP8L pixel data
+    }
+    offset += 8 + length + (length % 2);
+  }
+  if (offset !== end || !hasImageChunk) {
+    throw new UthanaError(400, UNREADABLE_IMAGE, "client");
+  }
+  return false;
+}
+
 export async function validatePoseImage(image: Blob): Promise<void> {
   checkPoseImageSize(image.size);
   let bytes: Uint8Array<ArrayBuffer>;
@@ -58,10 +83,8 @@ export async function validatePoseImage(image: Blob): Promise<void> {
     throw new UthanaError(400, "Choose a pose image of at most 20 megapixels.", "client");
   }
   const data = new DataView(bytes.buffer);
-  // In an extended WebP container, bit 1 in the VP8X feature flags marks animation.
   const isAnimated =
-    (type === "png" && hasPngAnimation(data)) ||
-    (type === "webp" && data.getUint32(12) === 0x56503858 && (data.getUint8(20) & 0x02) !== 0);
+    (type === "png" && hasPngAnimation(data)) || (type === "webp" && hasWebpAnimation(data));
   if (isAnimated) {
     throw new UthanaError(
       400,

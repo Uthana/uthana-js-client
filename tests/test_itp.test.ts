@@ -91,6 +91,25 @@ describe("image-to-pose uploads", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("captures submission options when the call starts", async () => {
+    const upload = vi
+      .spyOn(client, "_graphqlUpload")
+      .mockResolvedValue({ id: "job1", status: "READY" });
+    try {
+      const options = { motion_name: "First", character_id: "c1", request_id: "p1" };
+      const request = client.itp.create(new Blob([imageBytes("png")]), options);
+      Object.assign(options, { motion_name: "Second", character_id: "c2", request_id: "p2" });
+      await request;
+      expect(upload.mock.calls[0][1]).toEqual({
+        motion_name: "First",
+        character_id: "c1",
+        request_id: "p1",
+      });
+    } finally {
+      upload.mockRestore();
+    }
+  });
+
   it("accepts exactly 20 MiB and preserves the supplied motion name", async () => {
     const upload = vi
       .spyOn(client, "_graphqlUpload")
@@ -118,6 +137,12 @@ describe("image-to-pose uploads", () => {
         Response.json({ errors: [{ type: "PoseImageError", message: "Invalid image" }] }),
       )
       .mockResolvedValueOnce(Response.json({ data: { create_image_to_pose: null } }))
+      .mockResolvedValueOnce(
+        Response.json({ data: { create_image_to_pose: { job: { id: " ", status: "READY" } } } }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ data: { create_image_to_pose: { job: { id: "job1", status: " " } } } }),
+      )
       .mockRejectedValueOnce(new TypeError("connection lost"));
     vi.stubGlobal("fetch", send);
     const submit = () =>
@@ -128,7 +153,9 @@ describe("image-to-pose uploads", () => {
     });
     await expect(submit()).rejects.toMatchObject({ kind: "uncertain" });
     await expect(submit()).rejects.toMatchObject({ kind: "uncertain" });
-    expect(send).toHaveBeenCalledTimes(3);
+    await expect(submit()).rejects.toMatchObject({ kind: "uncertain" });
+    await expect(submit()).rejects.toMatchObject({ kind: "uncertain" });
+    expect(send).toHaveBeenCalledTimes(5);
   });
 
   it("rejects unsupported, truncated, animated and oversized images before upload", async () => {
@@ -139,9 +166,14 @@ describe("image-to-pose uploads", () => {
     const header = new DataView(overPixelLimit.buffer);
     header.setUint32(16, 5001);
     header.setUint32(20, 4000);
+    const truncatedWebp = imageBytes("webp").slice(0, -6);
+    const shortRiff = truncatedWebp.slice();
+    new DataView(shortRiff.buffer).setUint32(4, shortRiff.length - 8, true);
     const invalid = [
       [imageBytes("gif"), "readable"],
       [imageBytes("png").slice(0, -6), "readable"],
+      [truncatedWebp, "readable"],
+      [shortRiff, "readable"],
       [imageBytes("animatedPng"), "Export one frame"],
       [imageBytes("animatedWebp"), "Export one frame"],
       [overPixelLimit, "20 megapixels"],

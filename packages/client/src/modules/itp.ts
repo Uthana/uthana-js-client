@@ -44,13 +44,13 @@ export class ItpModule extends BaseModule {
     image: Blob,
     options?: ImageToPoseOptions,
   ): Promise<ImageToPoseResult> {
-    await validatePoseImage(image);
     const filename = basename(name.replaceAll("\\", "/"));
     const variables = {
       motion_name: options?.motion_name ?? defaultMotionName(filename),
       character_id: options?.character_id,
       request_id: options?.request_id,
     };
+    await validatePoseImage(image);
     let job: unknown;
     try {
       job = await this._client._graphqlUpload<unknown>(
@@ -81,9 +81,10 @@ export class ItpModule extends BaseModule {
       typeof job !== "object" ||
       !("id" in job) ||
       typeof job.id !== "string" ||
-      !job.id ||
+      !job.id.trim() ||
       !("status" in job) ||
-      typeof job.status !== "string"
+      typeof job.status !== "string" ||
+      !job.status.trim()
     ) {
       throw new UthanaError(
         502,
