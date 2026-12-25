@@ -71,32 +71,56 @@ function hasWebpAnimation(data: DataView): boolean {
   return false;
 }
 
-function hasJpegEnd(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
-  // Skip length-prefixed metadata so a thumbnail's end marker cannot count as the image's end.
+function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
+  // Walk segments and scans so embedded thumbnails cannot supply the primary image's end marker.
   let offset = 2; // After the start-of-image marker.
-  while (offset + 4 <= bytes.length && bytes[offset] === 0xff) {
+  let isScan = false;
+  let hasScan = false;
+  while (offset < bytes.length) {
+    if (isScan) {
+      offset = bytes.indexOf(0xff, offset);
+      if (offset === -1) {
+        return false;
+      }
+    } else if (bytes[offset] !== 0xff) {
+      return false;
+    }
     while (bytes[offset] === 0xff) {
       offset += 1;
     }
     const marker = bytes[offset];
     offset += 1;
-    if (offset + 2 > bytes.length) {
+    if (marker === undefined) {
       return false;
     }
+    if (isScan && (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7))) {
+      continue; // An escaped data byte or restart marker.
+    }
+    if (marker === 0xd9) {
+      for (
+        let next = bytes.indexOf(0xff, offset);
+        next !== -1;
+        next = bytes.indexOf(0xff, next + 1)
+      ) {
+        if (bytes[next + 1] === 0xd8) {
+          return false; // A second picture starts after the primary one.
+        }
+      }
+      return hasScan;
+    }
+    if (marker === 0xd8 || marker === 0x00 || offset + 2 > bytes.length) {
+      return false;
+    }
+    if (marker === 0x01) {
+      continue; // Standalone temporary marker used by arithmetic coding.
+    }
     const length = data.getUint16(offset);
-    if (length < 2 || offset + length >= bytes.length) {
+    if (length < 2 || offset + length > bytes.length) {
       return false;
     }
     offset += length;
-    if (marker === 0xda) {
-      // Start of the first pixel scan
-      for (let index = bytes.length - 1; index > offset; index -= 1) {
-        if (bytes[index] === 0xd9 && bytes[index - 1] === 0xff) {
-          return true;
-        }
-      }
-      return false;
-    }
+    isScan = marker === 0xda;
+    hasScan ||= isScan;
   }
   return false;
 }
@@ -133,7 +157,7 @@ export async function validatePoseImage(image: Blob): Promise<void> {
     throw new UthanaError(400, "Choose a pose image of at most 20 megapixels.", "client");
   }
   const data = new DataView(bytes.buffer);
-  if (type === "jpg" && !hasJpegEnd(bytes, data)) {
+  if (type === "jpg" && !hasSingleJpegImage(bytes, data)) {
     throw new UthanaError(400, UNREADABLE_IMAGE, "client");
   }
   if (type === "png" && hasPngAnimation(data)) {

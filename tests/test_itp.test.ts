@@ -171,12 +171,16 @@ describe("image-to-pose uploads", () => {
     new DataView(shortRiff.buffer).setUint32(4, shortRiff.length - 8, true);
     const png = imageBytes("png");
     const pngWithoutPixels = new Uint8Array([...png.subarray(0, 33), ...png.subarray(-12)]);
+    const jpeg = imageBytes("jpeg");
+    const truncatedJpeg = jpeg.slice(0, -8);
     const animatedWebp = imageBytes("animatedWebp");
     const featureFlags = new DataView(animatedWebp.buffer);
     featureFlags.setUint8(20, featureFlags.getUint8(20) | 0x80);
     const invalid = [
       [imageBytes("gif"), "readable"],
-      [imageBytes("jpeg").slice(0, -8), "readable"],
+      [truncatedJpeg, "readable"],
+      [new Uint8Array([...truncatedJpeg, ...jpeg]), "readable"],
+      [new Uint8Array([...jpeg, ...jpeg]), "readable"],
       [imageBytes("png").slice(0, -6), "readable"],
       [pngWithoutPixels, "readable"],
       [truncatedWebp, "readable"],
