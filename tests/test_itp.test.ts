@@ -169,14 +169,21 @@ describe("image-to-pose uploads", () => {
     const truncatedWebp = imageBytes("webp").slice(0, -6);
     const shortRiff = truncatedWebp.slice();
     new DataView(shortRiff.buffer).setUint32(4, shortRiff.length - 8, true);
+    const png = imageBytes("png");
+    const pngWithoutPixels = new Uint8Array([...png.subarray(0, 33), ...png.subarray(-12)]);
+    const animatedWebp = imageBytes("animatedWebp");
+    const featureFlags = new DataView(animatedWebp.buffer);
+    featureFlags.setUint8(20, featureFlags.getUint8(20) | 0x80);
     const invalid = [
       [imageBytes("gif"), "readable"],
       [imageBytes("jpeg").slice(0, -8), "readable"],
       [imageBytes("png").slice(0, -6), "readable"],
+      [pngWithoutPixels, "readable"],
       [truncatedWebp, "readable"],
       [shortRiff, "readable"],
       [imageBytes("animatedPng"), "Export one frame"],
       [imageBytes("animatedWebp"), "Export one frame"],
+      [animatedWebp, "Export one frame"],
       [overPixelLimit, "20 megapixels"],
     ] as const;
     for (const [content, message] of invalid) {

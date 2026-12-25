@@ -4,6 +4,7 @@ import { UthanaError } from "../errors";
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_IMAGE_PIXELS = 20_000_000;
 const UNREADABLE_IMAGE = "Choose a readable PNG, JPEG, or WebP pose image.";
+const ANIMATED_IMAGE = "Choose a still pose image. Export one frame as PNG, JPEG, or WebP.";
 
 export function checkPoseImageSize(size: number): void {
   if (size === 0 || size > MAX_IMAGE_BYTES) {
@@ -13,6 +14,7 @@ export function checkPoseImageSize(size: number): void {
 
 function hasPngAnimation(data: DataView): boolean {
   // Each chunk contains its data length, four-byte type, payload, and CRC.
+  let hasImageData = false;
   for (let offset = 8; offset + 12 <= data.byteLength; ) {
     const length = data.getUint32(offset);
     const type = data.getUint32(offset + 4);
@@ -24,9 +26,16 @@ function hasPngAnimation(data: DataView): boolean {
       // acTL
       return true;
     }
+    if (type === 0x49444154 && length > 0) {
+      // IDAT
+      hasImageData = true;
+    }
     if (type === 0x49454e44) {
       // IEND
-      return false;
+      if (hasImageData && length === 0) {
+        return false;
+      }
+      break;
     }
   }
   throw new UthanaError(400, UNREADABLE_IMAGE, "client");
@@ -38,7 +47,12 @@ function hasWebpAnimation(data: DataView): boolean {
     throw new UthanaError(400, UNREADABLE_IMAGE, "client");
   }
   // Bit 1 of the VP8X feature flags marks an extended WebP as animated.
-  if (data.getUint32(12) === 0x56503858 && (data.getUint8(20) & 0x02) !== 0) {
+  if (
+    end >= 30 &&
+    data.getUint32(12) === 0x56503858 &&
+    data.getUint32(16, true) === 10 &&
+    (data.getUint8(20) & 0x02) !== 0
+  ) {
     return true;
   }
   let offset = 12;
@@ -101,8 +115,14 @@ export async function validatePoseImage(image: Blob): Promise<void> {
     if (!isPng && !isJpeg && !isWebp) {
       throw new Error(UNREADABLE_IMAGE);
     }
+    if (isWebp && hasWebpAnimation(data)) {
+      throw new UthanaError(400, ANIMATED_IMAGE, "client");
+    }
     dimensions = imageSize(bytes);
-  } catch {
+  } catch (error) {
+    if (error instanceof UthanaError) {
+      throw error;
+    }
     throw new UthanaError(400, UNREADABLE_IMAGE, "client");
   }
   const { width, height, type } = dimensions;
@@ -116,13 +136,7 @@ export async function validatePoseImage(image: Blob): Promise<void> {
   if (type === "jpg" && !hasJpegEnd(bytes, data)) {
     throw new UthanaError(400, UNREADABLE_IMAGE, "client");
   }
-  const isAnimated =
-    (type === "png" && hasPngAnimation(data)) || (type === "webp" && hasWebpAnimation(data));
-  if (isAnimated) {
-    throw new UthanaError(
-      400,
-      "Choose a still pose image. Export one frame as PNG, JPEG, or WebP.",
-      "client",
-    );
+  if (type === "png" && hasPngAnimation(data)) {
+    throw new UthanaError(400, ANIMATED_IMAGE, "client");
   }
 }
