@@ -15,6 +15,7 @@ export function checkPoseImageSize(size: number): void {
 function hasPngAnimation(data: DataView): boolean {
   // Each chunk contains its data length, four-byte type, payload, and CRC.
   let hasImageData = false;
+  let imageDataState: "waiting" | "reading" | "ended" = "waiting";
   for (let offset = 8; offset + 12 <= data.byteLength; ) {
     const length = data.getUint32(offset);
     const type = data.getUint32(offset + 4);
@@ -26,9 +27,15 @@ function hasPngAnimation(data: DataView): boolean {
       // acTL
       return true;
     }
-    if (type === 0x49444154 && length > 0) {
+    if (type === 0x49444154) {
       // IDAT
-      hasImageData = true;
+      if (imageDataState === "ended") {
+        break;
+      }
+      imageDataState = "reading";
+      hasImageData ||= length > 0;
+    } else if (imageDataState === "reading") {
+      imageDataState = "ended";
     }
     if (type === 0x49454e44) {
       // IEND

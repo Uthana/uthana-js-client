@@ -355,7 +355,7 @@ const finished = await client.jobs.wait(job.id);
 
 In the browser, pass a selected `File` directly to `client.itp.create(file, options)`. In React, initialize `const pose = useUthanaItp()` inside a component under `UthanaProvider`, then call `pose.mutate({ file, motion_name: "Wave", request_id: "wave-01" })` in the file handler. Import the hook from `@uthana/react`. Both interfaces accept an optional `character_id`.
 
-The SDK checks the image format, size, dimensions, and container structure before upload. The Uthana API decodes the pixel data and makes the final decision on accepting the image.
+The SDK checks image type, byte size, dimensions, and the presence of image data before upload. The Uthana API decodes the image and makes the final decision on accepting it.
 
 Reuse a request ID with identical inputs when recovering a submission. If the job reports no person detected, choose a clearer image and use a new request ID.
 

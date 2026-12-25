@@ -206,6 +206,7 @@ describe("image-to-pose uploads", () => {
       [new Uint8Array([...jpeg, ...jpeg]), "readable"],
       [imageBytes("png").slice(0, -6), "readable"],
       [pngWithoutPixels, "readable"],
+      [imageBytes("pngWithSeparatedData"), "readable"],
       [truncatedWebp, "readable"],
       [shortRiff, "readable"],
       [imageBytes("animatedPng"), "Export one frame"],
