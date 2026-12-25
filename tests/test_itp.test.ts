@@ -200,7 +200,7 @@ describe("image-to-pose uploads", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it.each(["{broken JSON", "null"])(
+  it.each(["{broken JSON", "null", '{"errors":[]}', '{"errors":[{"type":"PoseImageError"}]}'])(
     "treats invalid successful responses as uncertain",
     async (body) => {
       const send = vi.fn().mockResolvedValue(new Response(body, { status: 200 }));

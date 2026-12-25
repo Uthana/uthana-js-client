@@ -20,6 +20,8 @@ import type { CreateCharacterResult, ModelType, OutputFormat } from "./types";
 import { DEFAULT_TIMEOUT } from "./types";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
+const INVALID_UPLOAD_RESPONSE =
+  "The upload returned an invalid response. Inspect existing work before resubmitting.";
 
 /** Options for UthanaClient construction. */
 export interface UthanaClientOptions {
@@ -237,20 +239,34 @@ export class UthanaClient {
 
     const payload = await this._readUploadResponse(res);
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
-      throw new UthanaError(
-        502,
-        "The upload returned an invalid response. Inspect existing work before resubmitting.",
-        "uncertain",
-      );
+      throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
     }
     const json = payload as Record<string, unknown>;
-    if (json.errors) {
-      const errs = json.errors as Array<{
-        message: string;
-        type?: string;
-        details?: Record<string, unknown>;
-      }>;
-      throw new UthanaError(400, errs[0]?.message ?? "GraphQL error", "graphql", errs[0]);
+    if (json.errors !== undefined) {
+      const errors = json.errors;
+      const hasValidErrors =
+        Array.isArray(errors) &&
+        errors.every(
+          (error: unknown) =>
+            error !== null &&
+            typeof error === "object" &&
+            "message" in error &&
+            typeof error.message === "string" &&
+            Boolean(error.message.trim()),
+        );
+      if (!hasValidErrors) {
+        throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+      }
+      const first = errors[0] as
+        | {
+            message: string;
+            type?: string;
+            details?: Record<string, unknown>;
+          }
+        | undefined;
+      if (first) {
+        throw new UthanaError(400, first.message, "graphql", first);
+      }
     }
 
     const data = (json.data ?? json) as Record<string, unknown>;
