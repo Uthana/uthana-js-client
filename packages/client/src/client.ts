@@ -235,7 +235,7 @@ export class UthanaClient {
       throw new UthanaError(res.status, await res.text(), "http");
     }
 
-    const json = (await res.json()) as Record<string, unknown>;
+    const json = await this._readUploadResponse(res);
     if (json.errors) {
       const errs = json.errors as Array<{
         message: string;
@@ -258,6 +258,30 @@ export class UthanaClient {
       return out as T;
     }
     return data as T;
+  }
+
+  private async _readUploadResponse(response: Response): Promise<Record<string, unknown>> {
+    const limit = this._maxMutationResponseBytes;
+    if (limit == null || response.body == null) {
+      return (await response.json()) as Record<string, unknown>;
+    }
+    let bytesRead = 0;
+    const boundedBody = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          bytesRead += chunk.byteLength;
+          if (bytesRead > limit) {
+            throw new UthanaError(
+              502,
+              "Mutation response exceeded maxMutationResponseBytes; the operation may have succeeded. Inspect existing work before resubmitting.",
+              "uncertain",
+            );
+          }
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    return (await new Response(boundedBody).json()) as Record<string, unknown>;
   }
 
   _motionUrl(options: {

@@ -191,4 +191,48 @@ describe("image-to-pose uploads", () => {
     }
     expect(send).not.toHaveBeenCalled();
   });
+
+  it("treats malformed successful responses as uncertain", async () => {
+    const send = vi.fn().mockResolvedValue(new Response("{broken JSON", { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    await expect(client.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
+      kind: "uncertain",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds the decoded response body and cancels an oversized upload response", async () => {
+    const encoded = new TextEncoder().encode(
+      JSON.stringify({
+        data: { create_image_to_pose: { job: { id: "job1", status: "READY" } } },
+        message: "é",
+      }),
+    );
+    const exactLimit = new UthanaClient("synthetic-key", {
+      maxMutationResponseBytes: encoded.byteLength,
+    });
+    const belowLimit = new UthanaClient("synthetic-key", {
+      maxMutationResponseBytes: encoded.byteLength - 1,
+    });
+    const cancel = vi.fn();
+    const oversizedResponse = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoded);
+      },
+      cancel,
+    });
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(encoded))
+      .mockResolvedValueOnce(new Response(oversizedResponse));
+    vi.stubGlobal("fetch", send);
+    const image = new Blob([imageBytes("png")]);
+    await expect(exactLimit.itp.create(image)).resolves.toEqual({ id: "job1", status: "READY" });
+    await expect(belowLimit.itp.create(image)).rejects.toMatchObject({
+      kind: "uncertain",
+      apiMessage: expect.stringContaining("maxMutationResponseBytes"),
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
 });

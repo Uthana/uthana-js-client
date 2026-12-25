@@ -64,10 +64,9 @@ export class ItpModule extends BaseModule {
         },
       );
     } catch (error) {
-      if (
-        !isAmbiguousTransportError(error) &&
-        !(error instanceof UthanaError && error.statusCode >= 500)
-      ) {
+      const isServerError =
+        error instanceof UthanaError && error.kind === "http" && error.statusCode >= 500;
+      if (!isAmbiguousTransportError(error) && !isServerError) {
         throw error;
       }
       throw new UthanaError(
