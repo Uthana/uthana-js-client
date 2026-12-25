@@ -261,6 +261,10 @@ describe("image-to-pose uploads", () => {
     const extraImage = Buffer.from(hdr);
     const imageCount = extraImage.indexOf(Buffer.from([0x01, 0xb0]), tiff);
     extraImage.writeUInt32LE(3, imageCount + 8);
+    const mixedSignals = Buffer.from(hdr);
+    const primaryXmp = mixedSignals.indexOf("http://ns.adobe.com/xap/1.0/\0");
+    mixedSignals[primaryXmp - 3] = 0xe2;
+    mixedSignals.write("urn:iso:std:iso:ts:21496:-1\0\0\0\0\0", primaryXmp);
     const shiftedGainMap = new Uint8Array([
       ...hdr.subarray(0, auxiliary),
       0,
@@ -279,6 +283,7 @@ describe("image-to-pose uploads", () => {
       [namespaceOnlyGainMap, "readable"],
       [new Uint8Array(shortPrimary), "readable"],
       [new Uint8Array(extraImage), "readable"],
+      [new Uint8Array(mixedSignals), "readable"],
       [hdr.subarray(0, auxiliary), "readable"],
       [hdr.subarray(0, hdr.length - 8), "readable"],
       [jpegWithoutPixels, "readable"],

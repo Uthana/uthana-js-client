@@ -11,7 +11,8 @@ const HDR_GAIN_MAP_NAMESPACE = "http://ns.adobe.com/hdr-gain-map/1.0/";
 const ISO_GAIN_MAP_HEADER = "urn:iso:std:iso:ts:21496:-1\0";
 
 type JpegMetadata = {
-  hasGainMapMarker: boolean;
+  hasXmpGainMap?: boolean;
+  hasIsoGainMap?: boolean;
   mpf?: [primaryLength: number, auxiliaryStart: number, auxiliaryEnd: number];
 };
 
@@ -220,11 +221,11 @@ function readJpegPicture(
     if (marker === 0xe1 || marker === 0xe2) {
       const segment = new TextDecoder().decode(bytes.subarray(offset + 2, offset + length));
       if (marker === 0xe1 && segment.startsWith(XMP_HEADER)) {
-        metadata.hasGainMapMarker ||= hasXmpGainMapVersion(segment.slice(XMP_HEADER.length));
+        metadata.hasXmpGainMap ||= hasXmpGainMapVersion(segment.slice(XMP_HEADER.length));
       } else if (marker === 0xe2) {
         // ISO 21496-1 has a four-byte version header and at least 33 more bytes on the gain map.
         const minMetadataBytes = start === 0 ? 4 : 37;
-        metadata.hasGainMapMarker ||=
+        metadata.hasIsoGainMap ||=
           length - 2 >= ISO_GAIN_MAP_HEADER.length + minMetadataBytes &&
           data.getUint16(offset + 2 + ISO_GAIN_MAP_HEADER.length) === 0 &&
           segment.startsWith(ISO_GAIN_MAP_HEADER);
@@ -252,13 +253,16 @@ function readJpegPicture(
 }
 
 function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
-  const primaryMetadata: JpegMetadata = { hasGainMapMarker: false };
+  const primaryMetadata: JpegMetadata = {};
   const primary = readJpegPicture(bytes, data, 0, primaryMetadata);
   if (!primary.isComplete) {
     return false;
   }
   // Ultra HDR stores the auxiliary JPEG in MPF. Use its byte range to identify the gain map.
-  let mpf = primaryMetadata.hasGainMapMarker ? primaryMetadata.mpf : undefined;
+  let mpf =
+    primaryMetadata.hasXmpGainMap || primaryMetadata.hasIsoGainMap
+      ? primaryMetadata.mpf
+      : undefined;
   if (mpf && mpf[0] !== primary.offset) {
     return false;
   }
@@ -267,11 +271,14 @@ function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boo
       next = bytes.indexOf(0xff, next + 1);
       continue;
     }
-    const metadata: JpegMetadata = { hasGainMapMarker: false };
+    const metadata: JpegMetadata = {};
     const candidate = readJpegPicture(bytes, data, next, metadata);
     if (candidate.isComplete) {
+      const matchesGainMapFormat =
+        (primaryMetadata.hasXmpGainMap && metadata.hasXmpGainMap) ||
+        (primaryMetadata.hasIsoGainMap && metadata.hasIsoGainMap);
       if (
-        !metadata.hasGainMapMarker ||
+        !matchesGainMapFormat ||
         mpf === undefined ||
         mpf[1] !== next ||
         mpf[2] !== candidate.offset
