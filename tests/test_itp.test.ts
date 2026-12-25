@@ -41,7 +41,7 @@ describe("image-to-pose uploads", () => {
   it.each(["browser", "node"])(
     "submits the %s snapshot and returns a pollable job",
     async (source) => {
-      const bytes = imageBytes("jpeg");
+      const bytes = new Uint8Array([...imageBytes("jpeg"), 0, 0, 0xff, 0xd8, 0x20]);
       const send = vi.fn(async (_url: string, init: RequestInit) => {
         const form = init.body;
         expect(form).toBeInstanceOf(FormData);
@@ -196,12 +196,16 @@ describe("image-to-pose uploads", () => {
     const pngWithoutPixels = new Uint8Array([...png.subarray(0, 33), ...png.subarray(-12)]);
     const jpeg = imageBytes("jpeg");
     const truncatedJpeg = jpeg.slice(0, -8);
+    const scanHeader = Buffer.from(jpeg).indexOf(Buffer.from([0xff, 0xda])) + 2;
+    const scanData = scanHeader + new DataView(jpeg.buffer).getUint16(scanHeader);
+    const jpegWithoutPixels = new Uint8Array([...jpeg.subarray(0, scanData), 0xff, 0xd9]);
     const animatedWebp = imageBytes("animatedWebp");
     const featureFlags = new DataView(animatedWebp.buffer);
     featureFlags.setUint8(20, featureFlags.getUint8(20) | 0x80);
     const invalid = [
       [imageBytes("gif"), "readable"],
       [truncatedJpeg, "readable"],
+      [jpegWithoutPixels, "readable"],
       [new Uint8Array([...truncatedJpeg, ...jpeg]), "readable"],
       [new Uint8Array([...jpeg, ...jpeg]), "readable"],
       [imageBytes("png").slice(0, -6), "readable"],

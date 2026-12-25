@@ -67,7 +67,7 @@ function hasWebpAnimation(data: DataView): boolean {
   while (offset + 8 <= end) {
     const type = data.getUint32(offset);
     const length = data.getUint32(offset + 4, true);
-    if (length > 0 && (type === 0x56503820 || type === 0x5650384c)) {
+    if ((type === 0x56503820 && length > 10) || (type === 0x5650384c && length > 5)) {
       hasImageChunk = true; // VP8 or VP8L pixel data
     }
     offset += 8 + length + (length % 2);
@@ -78,19 +78,21 @@ function hasWebpAnimation(data: DataView): boolean {
   return false;
 }
 
-function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
+function jpegEnd(bytes: Uint8Array<ArrayBuffer>, data: DataView, start = 0): number | undefined {
   // Walk segments and scans so embedded thumbnails cannot supply the primary image's end marker.
-  let offset = 2; // After the start-of-image marker.
+  let offset = start + 2;
   let isScan = false;
-  let hasScan = false;
+  let hasScanData = false;
   while (offset < bytes.length) {
     if (isScan) {
-      offset = bytes.indexOf(0xff, offset);
+      const nextMarker = bytes.indexOf(0xff, offset);
+      hasScanData ||= nextMarker > offset;
+      offset = nextMarker;
       if (offset === -1) {
-        return false;
+        return undefined;
       }
     } else if (bytes[offset] !== 0xff) {
-      return false;
+      return undefined;
     }
     while (bytes[offset] === 0xff) {
       offset += 1;
@@ -98,38 +100,42 @@ function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boo
     const marker = bytes[offset];
     offset += 1;
     if (marker === undefined) {
-      return false;
+      return undefined;
     }
     if (isScan && (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7))) {
+      hasScanData ||= marker === 0x00;
       continue; // An escaped data byte or restart marker.
     }
     if (marker === 0xd9) {
-      for (
-        let next = bytes.indexOf(0xff, offset);
-        next !== -1;
-        next = bytes.indexOf(0xff, next + 1)
-      ) {
-        if (bytes[next + 1] === 0xd8) {
-          return false; // A second picture starts after the primary one.
-        }
-      }
-      return hasScan;
+      return hasScanData ? offset : undefined;
     }
     if (marker === 0xd8 || marker === 0x00 || offset + 2 > bytes.length) {
-      return false;
+      return undefined;
     }
     if (marker === 0x01) {
       continue; // Standalone temporary marker used by arithmetic coding.
     }
     const length = data.getUint16(offset);
     if (length < 2 || offset + length > bytes.length) {
-      return false;
+      return undefined;
     }
     offset += length;
     isScan = marker === 0xda;
-    hasScan ||= isScan;
   }
-  return false;
+  return undefined;
+}
+
+function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
+  const end = jpegEnd(bytes, data);
+  if (end === undefined) {
+    return false;
+  }
+  for (let next = bytes.indexOf(0xff, end); next !== -1; next = bytes.indexOf(0xff, next + 1)) {
+    if (bytes[next + 1] === 0xd8) {
+      return jpegEnd(bytes, data, next) === undefined;
+    }
+  }
+  return true;
 }
 
 export async function validatePoseImage(image: Blob): Promise<void> {
