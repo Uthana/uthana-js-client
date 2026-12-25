@@ -236,11 +236,12 @@ export class UthanaClient {
       signal: AbortSignal.timeout(timeoutSeconds * 1000),
     });
 
+    const boundedResponse = this._boundUploadResponse(res);
     if (!res.ok) {
-      throw new UthanaError(res.status, await res.text(), "http");
+      throw new UthanaError(res.status, await boundedResponse.text(), "http");
     }
 
-    const payload = await this._readUploadResponse(res);
+    const payload: unknown = await boundedResponse.json();
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
       throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
     }
@@ -303,28 +304,36 @@ export class UthanaClient {
     return data as T;
   }
 
-  private async _readUploadResponse(response: Response): Promise<unknown> {
+  private _boundUploadResponse(response: Response): Response {
     const limit = this._maxMutationResponseBytes;
     if (limit == null || response.body == null) {
-      return response.json();
+      return response;
     }
     let bytesRead = 0;
     const boundedBody = response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
-          bytesRead += chunk.byteLength;
-          if (bytesRead > limit) {
+          const remaining = limit - bytesRead;
+          if (chunk.byteLength > remaining) {
+            if (!response.ok) {
+              if (remaining > 0) {
+                controller.enqueue(chunk.subarray(0, remaining));
+              }
+              controller.terminate();
+              return;
+            }
             throw new UthanaError(
               502,
               "Mutation response exceeded maxMutationResponseBytes; the operation may have succeeded. Inspect existing work before resubmitting.",
               "uncertain",
             );
           }
+          bytesRead += chunk.byteLength;
           controller.enqueue(chunk);
         },
       }),
     );
-    return new Response(boundedBody).json();
+    return new Response(boundedBody);
   }
 
   _motionUrl(options: {

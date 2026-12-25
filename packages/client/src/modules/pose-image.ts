@@ -235,7 +235,7 @@ function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boo
     // Resume past parsed segments, including any embedded thumbnails.
     next = bytes.indexOf(0xff, candidate.offset);
   }
-  return true;
+  return auxiliarySpan === undefined;
 }
 
 export async function validatePoseImage(image: Blob): Promise<void> {

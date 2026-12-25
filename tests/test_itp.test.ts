@@ -232,6 +232,8 @@ describe("image-to-pose uploads", () => {
       [imageBytes("gif"), "readable"],
       [truncatedJpeg, "readable"],
       [shiftedGainMap, "readable"],
+      [hdr.subarray(0, auxiliary), "readable"],
+      [hdr.subarray(0, hdr.length - 8), "readable"],
       [jpegWithoutPixels, "readable"],
       [new Uint8Array([...truncatedJpeg, ...jpeg]), "readable"],
       [new Uint8Array([...jpeg, ...jpeg]), "readable"],
@@ -345,4 +347,24 @@ describe("image-to-pose uploads", () => {
       ),
     ).rejects.toMatchObject({ kind: "uncertain" });
   });
+
+  it.each([429, 502])(
+    "bounds HTTP %i error bodies while preserving the outcome",
+    async (status) => {
+      const cancel = vi.fn();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("bounded diagnostic"));
+        },
+        cancel,
+      });
+      const bounded = new UthanaClient("synthetic-key", { maxMutationResponseBytes: 7 });
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status })));
+      await expect(bounded.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
+        statusCode: status,
+        ...(status === 502 ? { kind: "uncertain" } : { kind: "http", apiMessage: "bounded" }),
+      });
+      expect(cancel).toHaveBeenCalledOnce();
+    },
+  );
 });
