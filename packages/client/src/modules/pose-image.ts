@@ -1,4 +1,5 @@
 import { imageSize } from "image-size";
+import { SaxesParser } from "saxes";
 import { UthanaError } from "../errors";
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -6,15 +7,46 @@ const MAX_IMAGE_PIXELS = 20_000_000;
 const UNREADABLE_IMAGE = "Choose a readable PNG, JPEG, or WebP pose image.";
 const ANIMATED_IMAGE = "Choose a still pose image. Export one frame as PNG, JPEG, or WebP.";
 const XMP_HEADER = "http://ns.adobe.com/xap/1.0/\0";
-const HDR_GAIN_MAP_NAMESPACE =
-  /\sxmlns:([^\s=:"'<>/]+)\s*=\s*(["'])http:\/\/ns\.adobe\.com\/hdr-gain-map\/1\.0\/\2/g;
-const HDR_GAIN_MAP_VERSION = /\s([^\s=:"'<>/]+):Version\s*=\s*(["'])1\.0\2(?=[\s/>])/g;
+const HDR_GAIN_MAP_NAMESPACE = "http://ns.adobe.com/hdr-gain-map/1.0/";
 const ISO_GAIN_MAP_HEADER = "urn:iso:std:iso:ts:21496:-1\0";
 
 type JpegMetadata = {
   hasGainMapMarker: boolean;
   auxiliarySpan?: [start: number, end: number];
 };
+
+function hasXmpGainMapVersion(packet: string): boolean {
+  const parser = new SaxesParser({ xmlns: true });
+  let found = false;
+  let text: string | undefined;
+  parser.on("doctype", () => {
+    throw new Error("A JPEG XMP packet cannot contain a document type declaration");
+  });
+  parser.on("opentag", (tag) => {
+    found ||= Object.values(tag.attributes).some(
+      (attribute) =>
+        attribute.uri === HDR_GAIN_MAP_NAMESPACE &&
+        attribute.local === "Version" &&
+        attribute.value.trim() === "1.0",
+    );
+    text = tag.uri === HDR_GAIN_MAP_NAMESPACE && tag.local === "Version" ? "" : undefined;
+  });
+  const appendText = (value: string) => {
+    if (text !== undefined) text += value;
+  };
+  parser.on("text", appendText);
+  parser.on("cdata", appendText);
+  parser.on("closetag", () => {
+    found ||= text?.trim() === "1.0";
+    text = undefined;
+  });
+  try {
+    parser.write(packet).close();
+    return found;
+  } catch {
+    return false;
+  }
+}
 
 function mpfAuxiliarySpan(
   data: DataView,
@@ -183,10 +215,7 @@ function readJpegPicture(
     if (marker === 0xe1 || marker === 0xe2) {
       const segment = new TextDecoder().decode(bytes.subarray(offset + 2, offset + length));
       if (marker === 0xe1 && segment.startsWith(XMP_HEADER)) {
-        const prefixes = new Set(Array.from(segment.matchAll(HDR_GAIN_MAP_NAMESPACE), (m) => m[1]));
-        metadata.hasGainMapMarker ||= Array.from(segment.matchAll(HDR_GAIN_MAP_VERSION)).some((m) =>
-          prefixes.has(m[1]),
-        );
+        metadata.hasGainMapMarker ||= hasXmpGainMapVersion(segment.slice(XMP_HEADER.length));
       } else if (marker === 0xe2) {
         // ISO 21496-1 has a four-byte version header and at least 33 more bytes on the gain map.
         const minMetadataBytes = start === 0 ? 4 : 37;

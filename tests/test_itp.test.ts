@@ -31,16 +31,25 @@ describe("image-to-pose uploads", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
-  it.each(["hdrgm", "gain_"])(
-    "accepts an Ultra HDR gain map with XMP prefix %s",
-    async (prefix) => {
+  it.each(["attribute", "alias", "element"])(
+    "accepts an Ultra HDR gain map using the XMP %s form",
+    async (form) => {
       const bytes = imageBytes("ultraHdrJpeg");
       const buffer = Buffer.from(bytes.buffer);
       const auxiliary = buffer.lastIndexOf(Buffer.from([0xff, 0xd8]));
-      const namespace = buffer.indexOf("xmlns:hdrgm=", auxiliary) + "xmlns:".length;
-      const version = buffer.indexOf("hdrgm:Version=", auxiliary);
-      buffer.write(prefix, namespace);
-      buffer.write(prefix, version);
+      const header = "http://ns.adobe.com/xap/1.0/\0";
+      const xmp = buffer.indexOf(header, auxiliary);
+      const end = xmp - 2 + buffer.readUInt16BE(xmp - 2);
+      const start = xmp + header.length;
+      let packet = buffer.toString("utf8", start, end);
+      if (form === "alias") {
+        packet = packet.replaceAll("hdrgm", "gain_");
+      } else if (form === "element") {
+        packet = packet
+          .replace(/\n +/g, "\n ")
+          .replace(' hdrgm:Version="1.0">', "><hdrgm:Version>1.0</hdrgm:Version>");
+      }
+      buffer.write(packet.padEnd(end - start, " "), start);
       const upload = vi
         .spyOn(client, "_graphqlUpload")
         .mockResolvedValue({ id: "job1", status: "READY" });
@@ -307,6 +316,13 @@ describe("image-to-pose uploads", () => {
     { path: undefined, type: undefined, hasData: false, kind: "graphql" },
     { path: undefined, type: undefined, hasData: true, kind: "uncertain" },
     { path: ["create_image_to_pose"], type: "PoseImageError", hasData: true, kind: "graphql" },
+    {
+      path: ["create_image_to_pose"],
+      type: "PoseImageError",
+      hasData: true,
+      job: { id: "job1", status: "READY" },
+      kind: "uncertain",
+    },
     { path: ["create_image_to_pose"], type: undefined, hasData: true, kind: "uncertain" },
     {
       path: ["create_image_to_pose", "job", "status"],
@@ -314,19 +330,22 @@ describe("image-to-pose uploads", () => {
       hasData: true,
       kind: "uncertain",
     },
-  ])("classifies pose GraphQL execution errors as $kind", async ({ path, type, hasData, kind }) => {
-    const send = vi.fn().mockResolvedValue(
-      Response.json({
-        ...(hasData ? { data: { create_image_to_pose: null } } : {}),
-        errors: [{ message: "Pose mutation error", path, type }],
-      }),
-    );
-    vi.stubGlobal("fetch", send);
-    await expect(client.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
-      kind,
-    });
-    expect(send).toHaveBeenCalledTimes(1);
-  });
+  ])(
+    "classifies pose GraphQL execution errors as $kind",
+    async ({ path, type, hasData, job, kind }) => {
+      const send = vi.fn().mockResolvedValue(
+        Response.json({
+          ...(hasData ? { data: { create_image_to_pose: job ? { job } : null } } : {}),
+          errors: [{ message: "Pose mutation error", path, type }],
+        }),
+      );
+      vi.stubGlobal("fetch", send);
+      await expect(client.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
+        kind,
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("bounds the decoded response body and cancels an oversized upload response", async () => {
     const encoded = new TextEncoder().encode(

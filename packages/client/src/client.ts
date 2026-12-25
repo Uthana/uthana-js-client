@@ -268,11 +268,17 @@ export class UthanaClient {
       if (definitiveRejectionType !== undefined) {
         const mutationField = path?.split(".", 1)[0];
         const hasExecutionData = "data" in json;
+        const hasMutationData =
+          mutationField !== undefined &&
+          json.data !== null &&
+          typeof json.data === "object" &&
+          (json.data as Record<string, unknown>)[mutationField] != null;
         const hasUnconfirmedExecutionError = errors.some(
           (error: { path?: unknown; type?: unknown }) => {
             const isMutationError =
               Array.isArray(error.path) && error.path.length > 0 && error.path[0] === mutationField;
             const isRejection =
+              !hasMutationData &&
               isMutationError &&
               Array.isArray(error.path) &&
               error.path.length === 1 &&

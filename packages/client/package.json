@@ -54,6 +54,7 @@
     "node": ">=22.12.0"
   },
   "dependencies": {
-    "image-size": "^2.4.0"
+    "image-size": "^2.4.0",
+    "saxes": "^6.0.0"
   }
 }
