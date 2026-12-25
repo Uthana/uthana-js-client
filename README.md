@@ -355,6 +355,8 @@ const finished = await client.jobs.wait(job.id);
 
 In the browser, pass a selected `File` directly to `client.itp.create(file, options)`. In React, initialize `const pose = useUthanaItp()` inside a component under `UthanaProvider`, then call `pose.mutate({ file, motion_name: "Wave", request_id: "wave-01" })` in the file handler. Import the hook from `@uthana/react`. Both interfaces accept an optional `character_id`.
 
+Image-to-Pose checks for a single still PNG, JPEG, or WebP of at most 20 MiB and 20 megapixels before submitting a job.
+
 Reuse a request ID with identical inputs when recovering a submission. If the job reports no person detected, choose a clearer image and use a new request ID.
 
 ## Characters

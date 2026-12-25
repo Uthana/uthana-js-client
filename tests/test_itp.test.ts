@@ -1,6 +1,15 @@
 import { UthanaClient } from "@uthana/client";
 import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const images: Record<string, string> = JSON.parse(
+  readFileSync(new URL("./fixtures/pose-images.json", import.meta.url), "utf8"),
+);
+
+function imageBytes(key: string): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(Buffer.from(images[key], "base64"));
+}
 
 const client = new UthanaClient("synthetic-key");
 afterEach(() => vi.unstubAllGlobals());
@@ -9,7 +18,7 @@ describe("image-to-pose uploads", () => {
   it.each(["browser", "node"])(
     "submits the %s snapshot and returns a pollable job",
     async (source) => {
-      const bytes = new Uint8Array([0, 255, 12]);
+      const bytes = imageBytes("jpeg");
       const send = vi.fn(async (_url: string, init: RequestInit) => {
         const form = init.body;
         expect(form).toBeInstanceOf(FormData);
@@ -57,7 +66,7 @@ describe("image-to-pose uploads", () => {
         .spyOn(client, "_graphqlUpload")
         .mockResolvedValue({ id: "job1", status: "READY" });
       try {
-        await client.itp.createFromBytes(filename, new Uint8Array([1]), {
+        await client.itp.createFromBytes(filename, imageBytes("png"), {
           motion_name: motionName,
         });
         expect(upload.mock.calls[0][1].motion_name).toBe(expected);
@@ -88,6 +97,7 @@ describe("image-to-pose uploads", () => {
       .mockResolvedValue({ id: "job1", status: "READY" });
     try {
       const bytes = new ArrayBuffer(20 * 1024 * 1024);
+      new Uint8Array(bytes).set(imageBytes("webp"));
       const options = { motion_name: "My pose" };
       await client.itp.createFromBytes("pose.webp", bytes, options);
       await client.itp.create(new Blob([bytes]), options);
@@ -111,7 +121,7 @@ describe("image-to-pose uploads", () => {
       .mockRejectedValueOnce(new TypeError("connection lost"));
     vi.stubGlobal("fetch", send);
     const submit = () =>
-      client.itp.create(new Blob(["image"]), { motion_name: "pose", request_id: "p2" });
+      client.itp.create(new Blob([imageBytes("png")]), { motion_name: "pose", request_id: "p2" });
     await expect(submit()).rejects.toMatchObject({
       kind: "graphql",
       graphqlError: { type: "PoseImageError" },
@@ -119,5 +129,34 @@ describe("image-to-pose uploads", () => {
     await expect(submit()).rejects.toMatchObject({ kind: "uncertain" });
     await expect(submit()).rejects.toMatchObject({ kind: "uncertain" });
     expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects unsupported, truncated, animated and oversized images before upload", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    const overPixelLimit = imageBytes("png");
+    // Replace the IHDR dimensions for this metadata-only check.
+    const header = new DataView(overPixelLimit.buffer);
+    header.setUint32(16, 5001);
+    header.setUint32(20, 4000);
+    const invalid = [
+      [imageBytes("gif"), "readable"],
+      [imageBytes("png").slice(0, -6), "readable"],
+      [imageBytes("animatedPng"), "Export one frame"],
+      [imageBytes("animatedWebp"), "Export one frame"],
+      [overPixelLimit, "20 megapixels"],
+    ] as const;
+    for (const [content, message] of invalid) {
+      for (const upload of [
+        client.itp.create(new Blob([content])),
+        client.itp.createFromBytes("pose.png", content),
+      ]) {
+        await expect(upload).rejects.toMatchObject({
+          kind: "client",
+          message: expect.stringContaining(message),
+        });
+      }
+    }
+    expect(send).not.toHaveBeenCalled();
   });
 });

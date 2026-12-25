@@ -3,8 +3,8 @@ import { CREATE_IMAGE_TO_POSE } from "../graphql";
 import type { ImageToPoseOptions, ImageToPoseResult } from "../types";
 import { basename, stem } from "../utils";
 import { BaseModule } from "./base";
+import { checkPoseImageSize, validatePoseImage } from "./pose-image";
 
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_MOTION_NAME_CHARACTERS = 200;
 
 function defaultMotionName(filename: string): string {
@@ -15,19 +15,12 @@ function defaultMotionName(filename: string): string {
   return name;
 }
 
-function checkImageSize(size: number): void {
-  if (size === 0 || size > MAX_IMAGE_BYTES) {
-    throw new UthanaError(400, "Choose a nonempty pose image of at most 20 MiB.", "client");
-  }
-}
-
 export class ItpModule extends BaseModule {
   /** Submit a browser File or Blob. Poll the returned ID with jobs.wait(). */
   async create(file: Blob, options?: ImageToPoseOptions): Promise<ImageToPoseResult> {
     if (!(file instanceof Blob)) {
       throw new UthanaError(400, "Pass a File or Blob, or use createFromBytes.", "client");
     }
-    checkImageSize(file.size);
     const name = "name" in file && typeof file.name === "string" ? file.name : "pose";
     return this.submit(name, file, options);
   }
@@ -41,7 +34,7 @@ export class ItpModule extends BaseModule {
     if (!(content instanceof Uint8Array || content instanceof ArrayBuffer)) {
       throw new UthanaError(400, "Pass the pose image as a Uint8Array or ArrayBuffer.", "client");
     }
-    checkImageSize(content.byteLength);
+    checkPoseImageSize(content.byteLength);
     const blob = new Blob([content instanceof ArrayBuffer ? content : new Uint8Array(content)]);
     return this.submit(filename, blob, options);
   }
@@ -51,6 +44,7 @@ export class ItpModule extends BaseModule {
     image: Blob,
     options?: ImageToPoseOptions,
   ): Promise<ImageToPoseResult> {
+    await validatePoseImage(image);
     const filename = basename(name.replaceAll("\\", "/"));
     const variables = {
       motion_name: options?.motion_name ?? defaultMotionName(filename),
