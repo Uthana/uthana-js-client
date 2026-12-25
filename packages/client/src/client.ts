@@ -23,7 +23,7 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 const INVALID_UPLOAD_RESPONSE =
   "The upload returned an invalid response. Inspect existing work before resubmitting.";
 
-function graphqlTimeoutMs(timeoutSeconds: number): number {
+function graphqlDeadline(timeoutSeconds: number): { signal: AbortSignal; clear: () => void } {
   if (
     typeof timeoutSeconds !== "number" ||
     !Number.isFinite(timeoutSeconds) ||
@@ -32,7 +32,15 @@ function graphqlTimeoutMs(timeoutSeconds: number): number {
   ) {
     throw new Error("GraphQL timeoutSeconds must be positive and at most 2147483.647 seconds");
   }
-  return Math.ceil(timeoutSeconds * 1000);
+  const timeoutMs = Math.ceil(timeoutSeconds * 1000);
+  if (typeof AbortSignal.timeout === "function") {
+    return { signal: AbortSignal.timeout(timeoutMs), clear: () => {} };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException("GraphQL request timed out", "TimeoutError"));
+  }, timeoutMs);
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
 /** Options for UthanaClient construction. */
@@ -145,18 +153,7 @@ export class UthanaClient {
     },
   ): Promise<T> {
     const isMutating = getOperationAST(parse(query))?.operation !== "query";
-    const timeoutMs = graphqlTimeoutMs(options?.timeoutSeconds ?? this.timeout);
-    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
-    let signal: AbortSignal;
-    if (typeof AbortSignal.timeout === "function") {
-      signal = AbortSignal.timeout(timeoutMs);
-    } else {
-      const controller = new AbortController();
-      signal = controller.signal;
-      deadlineTimer = setTimeout(() => {
-        controller.abort(new DOMException("GraphQL request timed out", "TimeoutError"));
-      }, timeoutMs);
-    }
+    const { signal, clear } = graphqlDeadline(options?.timeoutSeconds ?? this.timeout);
     let result: Record<string, unknown>;
     try {
       const doc = this._graffle.transport({ raw: { signal } }).gql(query);
@@ -171,7 +168,7 @@ export class UthanaClient {
       }
       throw error;
     } finally {
-      clearTimeout(deadlineTimer);
+      clear();
     }
     const encoded = JSON.stringify(result);
     const limit = isMutating ? this._maxMutationResponseBytes : this._maxResponseBytes;
@@ -232,22 +229,26 @@ export class UthanaClient {
     form.append("map", JSON.stringify({ "0": [`variables.${variablePath}`] }));
     form.append("0", blob, filename);
 
-    const res = await fetch(this.graphqlUrl, {
-      method: "POST",
-      headers: { Authorization: this._authHeader },
-      body: form,
-      signal: AbortSignal.timeout(graphqlTimeoutMs(timeoutSeconds)),
-    });
-
-    const boundedResponse = this._boundUploadResponse(res);
-    if (!res.ok) {
-      const message = await boundedResponse
-        .text()
-        .catch(() => "The upload error body could not be read.");
-      throw new UthanaError(res.status, message, "http");
+    const { signal, clear } = graphqlDeadline(timeoutSeconds);
+    let payload: unknown;
+    try {
+      const res = await fetch(this.graphqlUrl, {
+        method: "POST",
+        headers: { Authorization: this._authHeader },
+        body: form,
+        signal,
+      });
+      const boundedResponse = this._boundUploadResponse(res);
+      if (!res.ok) {
+        const message = await boundedResponse
+          .text()
+          .catch(() => "The upload error body could not be read.");
+        throw new UthanaError(res.status, message, "http");
+      }
+      payload = await boundedResponse.json();
+    } finally {
+      clear();
     }
-
-    const payload: unknown = await boundedResponse.json();
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
       throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
     }
@@ -286,7 +287,7 @@ export class UthanaClient {
               Array.isArray(error.path) &&
               error.path.length === 1 &&
               error.type === definitiveRejectionType;
-            return (hasExecutionData || isMutationError) && !isRejection;
+            return (hasExecutionData || "path" in error) && !isRejection;
           },
         );
         if (hasUnconfirmedExecutionError) {

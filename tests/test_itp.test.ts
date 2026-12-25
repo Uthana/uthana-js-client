@@ -46,6 +46,29 @@ describe("image-to-pose uploads", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  it("uses the fallback deadline for an upload whose response body stalls", async () => {
+    vi.stubGlobal("AbortSignal", {});
+    const timed = new UthanaClient("synthetic-key", { timeout: 0.025 });
+    const send = vi.fn(
+      async (_url: string, { signal }: RequestInit) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              signal?.addEventListener("abort", () => controller.error(signal.reason), {
+                once: true,
+              });
+            },
+          }),
+        ),
+    );
+    vi.stubGlobal("fetch", send);
+    await expect(timed.itp.createFromBytes("pose.jpg", imageBytes("jpeg"))).rejects.toMatchObject({
+      kind: "uncertain",
+    });
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0][1].signal?.aborted).toBe(true);
+  });
+
   it.each(["attribute", "alias", "element"])(
     "accepts an Ultra HDR gain map using the XMP %s form",
     async (form) => {
@@ -391,6 +414,8 @@ describe("image-to-pose uploads", () => {
 
   it.each([
     { path: undefined, type: undefined, hasData: false, kind: "graphql" },
+    { path: null, type: undefined, hasData: false, kind: "uncertain" },
+    { path: ["unexpected_field"], type: undefined, hasData: false, kind: "uncertain" },
     { path: undefined, type: undefined, hasData: true, kind: "uncertain" },
     { path: ["create_image_to_pose"], type: "PoseImageError", hasData: true, kind: "graphql" },
     {
