@@ -340,6 +340,27 @@ function UploadVideo() {
 }
 ```
 
+## Image to pose (itp)
+
+Submit one still PNG, JPEG, or WebP with a clearly visible person (up to 20 MiB and 20 megapixels). A successful pose costs $0.025. The returned job ID works with `client.jobs.get` and `client.jobs.wait`.
+An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still image.
+
+```ts
+// Node.js
+import { readFile } from "node:fs/promises";
+
+const image = await readFile("wave.jpg");
+const requestId = crypto.randomUUID();
+const job = await client.itp.createFromBytes("wave.jpg", image, { request_id: requestId });
+const finished = await client.jobs.wait(job.id);
+```
+
+In the browser, pass a selected `File` directly to `client.itp.create(file, options)`. In React, initialize `const pose = useUthanaItp()` inside a component under `UthanaProvider`, then call `pose.mutate({ file, motion_name: "Wave", request_id: crypto.randomUUID() })` for each new submission. Import the hook from `@uthana/react`. Both interfaces accept an optional `character_id`.
+
+The SDK checks image type, byte size, dimensions, and the presence of image data before upload. The Uthana API decodes the image and makes the final decision on accepting it.
+
+Save the request ID with its inputs if you need to recover a submission. Reuse that ID with identical inputs. If the job reports no person detected, choose a clearer image and use a new request ID.
+
 ## Characters
 
 Character mesh and image uploads check the organization's advertised size limit before sending the file. Caller-specified size bounds still apply.
@@ -773,6 +794,7 @@ try {
 | `useUthanaOrg`                               | Get org                                   |
 | `useUthanaTtm`                               | Text-to-motion sync mutation              |
 | `useUthanaCreateTtmJob`                      | Text-to-motion 3.0 async job mutation     |
+| `useUthanaItp`                               | Image-to-pose mutation                    |
 | `useUthanaVtm`                               | Video-to-motion mutation                  |
 | `useUthanaLocomotionStyles`                  | List locomotion `style_id` values         |
 | `useUthanaCreateLocomotion`                  | Create locomotion mutation                |

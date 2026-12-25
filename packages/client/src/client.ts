@@ -14,11 +14,34 @@ import { MotionDownloadsModule } from "./modules/motionDownloads";
 import { MotionsModule } from "./modules/motions";
 import { OrgModule } from "./modules/org";
 import { TtmModule } from "./modules/ttm";
+import { ItpModule } from "./modules/itp";
 import { VtmModule } from "./modules/vtm";
 import type { CreateCharacterResult, ModelType, OutputFormat } from "./types";
 import { DEFAULT_TIMEOUT } from "./types";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
+const INVALID_UPLOAD_RESPONSE =
+  "The upload returned an invalid response. Inspect existing work before resubmitting.";
+
+function graphqlDeadline(timeoutSeconds: number): { signal: AbortSignal; clear: () => void } {
+  if (
+    typeof timeoutSeconds !== "number" ||
+    !Number.isFinite(timeoutSeconds) ||
+    timeoutSeconds <= 0 ||
+    timeoutSeconds > MAX_TIMEOUT_MS / 1000
+  ) {
+    throw new Error("GraphQL timeoutSeconds must be positive and at most 2147483.647 seconds");
+  }
+  const timeoutMs = Math.ceil(timeoutSeconds * 1000);
+  if (typeof AbortSignal.timeout === "function") {
+    return { signal: AbortSignal.timeout(timeoutMs), clear: () => {} };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException("GraphQL request timed out", "TimeoutError"));
+  }, timeoutMs);
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}
 
 /** Options for UthanaClient construction. */
 export interface UthanaClientOptions {
@@ -40,6 +63,7 @@ export interface UthanaClientOptions {
 /**
  * Main client for the Uthana API. Use modules for organized access:
  * - ttm: text to motion
+ * - itp: image to pose
  * - vtm: video to motion
  * - characters: character management
  * - motions: motion management
@@ -54,6 +78,7 @@ export class UthanaClient {
   private readonly _maxMutationResponseBytes: number | null;
 
   readonly ttm: TtmModule;
+  readonly itp: ItpModule;
   readonly vtm: VtmModule;
   readonly characters: CharactersModule;
   readonly motions: MotionsModule;
@@ -107,6 +132,7 @@ export class UthanaClient {
       .use(Throws);
 
     this.ttm = new TtmModule(this);
+    this.itp = new ItpModule(this);
     this.vtm = new VtmModule(this);
     this.characters = new CharactersModule(this);
     this.motions = new MotionsModule(this);
@@ -127,27 +153,7 @@ export class UthanaClient {
     },
   ): Promise<T> {
     const isMutating = getOperationAST(parse(query))?.operation !== "query";
-    const timeoutSeconds = options?.timeoutSeconds ?? this.timeout;
-    if (
-      typeof timeoutSeconds !== "number" ||
-      !Number.isFinite(timeoutSeconds) ||
-      timeoutSeconds <= 0 ||
-      timeoutSeconds > MAX_TIMEOUT_MS / 1000
-    ) {
-      throw new Error("GraphQL timeoutSeconds must be positive and at most 2147483.647 seconds");
-    }
-    const timeoutMs = Math.ceil(timeoutSeconds * 1000);
-    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
-    let signal: AbortSignal;
-    if (typeof AbortSignal.timeout === "function") {
-      signal = AbortSignal.timeout(timeoutMs);
-    } else {
-      const controller = new AbortController();
-      signal = controller.signal;
-      deadlineTimer = setTimeout(() => {
-        controller.abort(new DOMException("GraphQL request timed out", "TimeoutError"));
-      }, timeoutMs);
-    }
+    const { signal, clear } = graphqlDeadline(options?.timeoutSeconds ?? this.timeout);
     let result: Record<string, unknown>;
     try {
       const doc = this._graffle.transport({ raw: { signal } }).gql(query);
@@ -162,7 +168,7 @@ export class UthanaClient {
       }
       throw error;
     } finally {
-      clearTimeout(deadlineTimer);
+      clear();
     }
     const encoded = JSON.stringify(result);
     const limit = isMutating ? this._maxMutationResponseBytes : this._maxResponseBytes;
@@ -206,12 +212,15 @@ export class UthanaClient {
       pathDefault,
       filename,
       timeoutSeconds = this.timeout,
+      definitiveRejectionType,
     }: {
       path?: string;
       pathDefault?: unknown;
       filename?: string;
       /** Override request timeout in seconds. */
       timeoutSeconds?: number;
+      /** When provided, other execution errors may leave the upload unconfirmed. */
+      definitiveRejectionType?: string;
     } = {},
   ): Promise<T> {
     const nulledVars = { ...variables, [variablePath]: null };
@@ -220,27 +229,85 @@ export class UthanaClient {
     form.append("map", JSON.stringify({ "0": [`variables.${variablePath}`] }));
     form.append("0", blob, filename);
 
-    const res = await fetch(this.graphqlUrl, {
-      method: "POST",
-      headers: { Authorization: this._authHeader },
-      body: form,
-      signal: AbortSignal.timeout(timeoutSeconds * 1000),
-    });
-
-    if (!res.ok) {
-      throw new UthanaError(res.status, await res.text(), "http");
+    const { signal, clear } = graphqlDeadline(timeoutSeconds);
+    let payload: unknown;
+    try {
+      const res = await fetch(this.graphqlUrl, {
+        method: "POST",
+        headers: { Authorization: this._authHeader },
+        body: form,
+        signal,
+      });
+      const boundedResponse = this._boundUploadResponse(res);
+      if (!res.ok) {
+        const message = await boundedResponse
+          .text()
+          .catch(() => "The upload error body could not be read.");
+        throw new UthanaError(res.status, message, "http");
+      }
+      payload = await boundedResponse.json();
+    } finally {
+      clear();
     }
-
-    const json = (await res.json()) as Record<string, unknown>;
-    if (json.errors) {
-      const errs = json.errors as Array<{
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+    }
+    const json = payload as Record<string, unknown>;
+    if (json.errors !== undefined) {
+      const errors = json.errors;
+      const hasValidErrors =
+        Array.isArray(errors) &&
+        errors.length > 0 &&
+        errors.every(
+          (error: unknown) =>
+            error !== null &&
+            typeof error === "object" &&
+            "message" in error &&
+            typeof error.message === "string" &&
+            Boolean(error.message.trim()),
+        );
+      if (!hasValidErrors) {
+        throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+      }
+      if (definitiveRejectionType !== undefined) {
+        const mutationField = path?.split(".", 1)[0];
+        const hasExecutionData = "data" in json;
+        const hasMutationData =
+          mutationField !== undefined &&
+          json.data !== null &&
+          typeof json.data === "object" &&
+          (json.data as Record<string, unknown>)[mutationField] != null;
+        const hasUnconfirmedExecutionError = errors.some(
+          (error: { path?: unknown; type?: unknown }) => {
+            const isMutationError =
+              Array.isArray(error.path) && error.path.length > 0 && error.path[0] === mutationField;
+            const isRejection =
+              !hasMutationData &&
+              isMutationError &&
+              Array.isArray(error.path) &&
+              error.path.length === 1 &&
+              error.type === definitiveRejectionType;
+            return (hasExecutionData || "path" in error) && !isRejection;
+          },
+        );
+        if (hasUnconfirmedExecutionError) {
+          throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+        }
+      }
+      const first = errors[0] as {
         message: string;
         type?: string;
         details?: Record<string, unknown>;
-      }>;
-      throw new UthanaError(400, errs[0]?.message ?? "GraphQL error", "graphql", errs[0]);
+      };
+      throw new UthanaError(400, first.message, "graphql", first);
     }
 
+    if (
+      definitiveRejectionType !== undefined &&
+      (json.data === null || typeof json.data !== "object" || Array.isArray(json.data))
+    ) {
+      throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+    }
     const data = (json.data ?? json) as Record<string, unknown>;
     if (path) {
       const parts = path.split(".");
@@ -254,6 +321,38 @@ export class UthanaClient {
       return out as T;
     }
     return data as T;
+  }
+
+  private _boundUploadResponse(response: Response): Response {
+    const limit = this._maxMutationResponseBytes;
+    if (limit == null || response.body == null) {
+      return response;
+    }
+    let bytesRead = 0;
+    const boundedBody = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          const remaining = limit - bytesRead;
+          if (chunk.byteLength > remaining) {
+            if (!response.ok) {
+              if (remaining > 0) {
+                controller.enqueue(chunk.subarray(0, remaining));
+              }
+              controller.terminate();
+              return;
+            }
+            throw new UthanaError(
+              502,
+              "Mutation response exceeded maxMutationResponseBytes; the operation may have succeeded. Inspect existing work before resubmitting.",
+              "uncertain",
+            );
+          }
+          bytesRead += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    return new Response(boundedBody);
   }
 
   _motionUrl(options: {

@@ -11,6 +11,7 @@ export {
   useUthanaDeleteCharacter,
   useUthanaRenameCharacter,
 } from "./characters";
+export { useUthanaItp } from "./itp";
 export { useUthanaJob, useUthanaJobs } from "./jobs";
 export { useUthanaIsMotionDownloadAllowed, useUthanaMotionDownloads } from "./motionDownloads";
 export {

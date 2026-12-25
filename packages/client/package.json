@@ -1,6 +1,6 @@
 {
   "name": "@uthana/client",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Uthana API client for JavaScript and TypeScript — works in browser and Node.js",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -19,7 +19,7 @@
   "scripts": {
     "build": "rollup -c rollup.config.mjs",
     "dev": "rollup -c rollup.config.mjs --watch",
-    "test": "vitest run --root ../.. tests/test_modules tests/test_jobs_wait tests/test_ttm_mapping tests/test_unit tests/test_utils",
+    "test": "vitest run --root ../.. tests/test_modules tests/test_jobs_wait tests/test_ttm_mapping tests/test_unit tests/test_utils tests/test_itp",
     "test:integration": "vitest run --root ../.. tests/test_client"
   },
   "peerDependencies": {
@@ -52,5 +52,9 @@
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "image-size": "^2.4.0",
+    "saxes": "^6.0.0"
   }
 }
