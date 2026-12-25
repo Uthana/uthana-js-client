@@ -19,7 +19,7 @@
   "scripts": {
     "build": "rollup -c rollup.config.mjs",
     "dev": "rollup -c rollup.config.mjs --watch",
-    "test": "vitest run --root ../.. tests/test_modules tests/test_jobs_wait tests/test_ttm_mapping tests/test_unit tests/test_utils",
+    "test": "vitest run --root ../.. tests/test_modules tests/test_jobs_wait tests/test_ttm_mapping tests/test_unit tests/test_utils tests/test_itp",
     "test:integration": "vitest run --root ../.. tests/test_client"
   },
   "peerDependencies": {
