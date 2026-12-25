@@ -31,22 +31,31 @@ describe("image-to-pose uploads", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
-  it("accepts a still Ultra HDR JPEG with a gain map", async () => {
-    const bytes = imageBytes("ultraHdrJpeg");
-    const upload = vi
-      .spyOn(client, "_graphqlUpload")
-      .mockResolvedValue({ id: "job1", status: "READY" });
-    try {
-      await expect(client.itp.createFromBytes("pose.jpg", bytes)).resolves.toEqual({
-        id: "job1",
-        status: "READY",
-      });
-      const [[, , , image]] = upload.mock.calls;
-      expect(new Uint8Array(await image.arrayBuffer())).toEqual(bytes);
-    } finally {
-      upload.mockRestore();
-    }
-  });
+  it.each(["hdrgm", "gain_"])(
+    "accepts an Ultra HDR gain map with XMP prefix %s",
+    async (prefix) => {
+      const bytes = imageBytes("ultraHdrJpeg");
+      const buffer = Buffer.from(bytes.buffer);
+      const auxiliary = buffer.lastIndexOf(Buffer.from([0xff, 0xd8]));
+      const namespace = buffer.indexOf("xmlns:hdrgm=", auxiliary) + "xmlns:".length;
+      const version = buffer.indexOf("hdrgm:Version=", auxiliary);
+      buffer.write(prefix, namespace);
+      buffer.write(prefix, version);
+      const upload = vi
+        .spyOn(client, "_graphqlUpload")
+        .mockResolvedValue({ id: "job1", status: "READY" });
+      try {
+        await expect(client.itp.createFromBytes("pose.jpg", bytes)).resolves.toEqual({
+          id: "job1",
+          status: "READY",
+        });
+        const [[, , , image]] = upload.mock.calls;
+        expect(new Uint8Array(await image.arrayBuffer())).toEqual(bytes);
+      } finally {
+        upload.mockRestore();
+      }
+    },
+  );
 
   it("accepts a File selected in another browser window", async () => {
     const browser = new JSDOM("<iframe></iframe>");
