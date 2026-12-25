@@ -253,6 +253,11 @@ describe("image-to-pose uploads", () => {
     const namespaceOnlyGainMap = hdr.slice();
     const version = Buffer.from(hdr).indexOf('hdrgm:Version="1.0"', auxiliary);
     namespaceOnlyGainMap.set(new TextEncoder().encode('hdrgm:Unknown="1.0"'), version);
+    const shortPrimary = Buffer.from(hdr);
+    const tiff = shortPrimary.indexOf("MPF\0") + 4;
+    const mpEntry = shortPrimary.indexOf(Buffer.from([0x02, 0xb0]), tiff);
+    const entries = tiff + shortPrimary.readUInt32LE(mpEntry + 8);
+    shortPrimary.writeUInt32LE(auxiliary - 1, entries + 4);
     const shiftedGainMap = new Uint8Array([
       ...hdr.subarray(0, auxiliary),
       0,
@@ -269,6 +274,7 @@ describe("image-to-pose uploads", () => {
       [truncatedJpeg, "readable"],
       [shiftedGainMap, "readable"],
       [namespaceOnlyGainMap, "readable"],
+      [new Uint8Array(shortPrimary), "readable"],
       [hdr.subarray(0, auxiliary), "readable"],
       [hdr.subarray(0, hdr.length - 8), "readable"],
       [jpegWithoutPixels, "readable"],

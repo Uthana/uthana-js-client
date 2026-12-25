@@ -12,7 +12,7 @@ const ISO_GAIN_MAP_HEADER = "urn:iso:std:iso:ts:21496:-1\0";
 
 type JpegMetadata = {
   hasGainMapMarker: boolean;
-  auxiliarySpan?: [start: number, end: number];
+  mpf?: [primaryLength: number, auxiliaryStart: number, auxiliaryEnd: number];
 };
 
 function hasXmpGainMapVersion(packet: string): boolean {
@@ -48,11 +48,7 @@ function hasXmpGainMapVersion(packet: string): boolean {
   }
 }
 
-function mpfAuxiliarySpan(
-  data: DataView,
-  start: number,
-  end: number,
-): [number, number] | undefined {
+function mpfImageSpans(data: DataView, start: number, end: number): JpegMetadata["mpf"] {
   // MPEntry is a TIFF tag containing two 16-byte records for the image and gain map.
   if (end - start < 8) {
     return undefined;
@@ -81,9 +77,13 @@ function mpfAuxiliarySpan(
     const entriesPointer = data.getUint32(offset + 8, isLittleEndian);
     const entries = start + entriesPointer;
     if (isMpfEntryType && entriesPointer >= 8 && entries + 32 <= end) {
+      if (data.getUint32(entries + 8, isLittleEndian) !== 0) {
+        return undefined;
+      }
+      const primaryLength = data.getUint32(entries + 4, isLittleEndian);
       const length = data.getUint32(entries + 20, isLittleEndian);
       const auxiliary = start + data.getUint32(entries + 24, isLittleEndian);
-      return [auxiliary, auxiliary + length];
+      return [primaryLength, auxiliary, auxiliary + length];
     }
   }
   return undefined;
@@ -224,7 +224,7 @@ function readJpegPicture(
           data.getUint16(offset + 2 + ISO_GAIN_MAP_HEADER.length) === 0 &&
           segment.startsWith(ISO_GAIN_MAP_HEADER);
         if (segment.startsWith("MPF\0")) {
-          metadata.auxiliarySpan = mpfAuxiliarySpan(data, offset + 6, offset + length);
+          metadata.mpf = mpfImageSpans(data, offset + 6, offset + length);
         }
       }
     }
@@ -253,7 +253,10 @@ function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boo
     return false;
   }
   // Ultra HDR stores the auxiliary JPEG in MPF. Use its byte range to identify the gain map.
-  let auxiliarySpan = primaryMetadata.hasGainMapMarker ? primaryMetadata.auxiliarySpan : undefined;
+  let mpf = primaryMetadata.hasGainMapMarker ? primaryMetadata.mpf : undefined;
+  if (mpf && mpf[0] !== primary.offset) {
+    return false;
+  }
   for (let next = bytes.indexOf(0xff, primary.offset); next !== -1; ) {
     if (bytes[next + 1] !== 0xd8) {
       next = bytes.indexOf(0xff, next + 1);
@@ -264,18 +267,18 @@ function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boo
     if (candidate.isComplete) {
       if (
         !metadata.hasGainMapMarker ||
-        auxiliarySpan === undefined ||
-        auxiliarySpan[0] !== next ||
-        auxiliarySpan[1] !== candidate.offset
+        mpf === undefined ||
+        mpf[1] !== next ||
+        mpf[2] !== candidate.offset
       ) {
         return false;
       }
-      auxiliarySpan = undefined;
+      mpf = undefined;
     }
     // Resume past parsed segments, including any embedded thumbnails.
     next = bytes.indexOf(0xff, candidate.offset);
   }
-  return auxiliarySpan === undefined;
+  return mpf === undefined;
 }
 
 export async function validatePoseImage(image: Blob): Promise<void> {
