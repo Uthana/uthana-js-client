@@ -343,6 +343,7 @@ function UploadVideo() {
 ## Image to pose (itp)
 
 Submit one still PNG, JPEG, or WebP with a clearly visible person (up to 20 MiB and 20 megapixels). A successful pose costs $0.025. The returned job ID works with `client.jobs.get` and `client.jobs.wait`.
+An Ultra HDR JPEG with an auxiliary gain map counts as one still image.
 
 ```ts
 // Node.js

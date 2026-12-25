@@ -16,6 +16,23 @@ const client = new UthanaClient("synthetic-key");
 afterEach(() => vi.unstubAllGlobals());
 
 describe("image-to-pose uploads", () => {
+  it("accepts a still Ultra HDR JPEG with a gain map", async () => {
+    const bytes = imageBytes("ultraHdrJpeg");
+    const upload = vi
+      .spyOn(client, "_graphqlUpload")
+      .mockResolvedValue({ id: "job1", status: "READY" });
+    try {
+      await expect(client.itp.createFromBytes("pose.jpg", bytes)).resolves.toEqual({
+        id: "job1",
+        status: "READY",
+      });
+      const [[, , , image]] = upload.mock.calls;
+      expect(new Uint8Array(await image.arrayBuffer())).toEqual(bytes);
+    } finally {
+      upload.mockRestore();
+    }
+  });
+
   it("accepts a File selected in another browser window", async () => {
     const browser = new JSDOM("<iframe></iframe>");
     const frame = browser.window.frames[0];
