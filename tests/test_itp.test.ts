@@ -348,7 +348,7 @@ describe("image-to-pose uploads", () => {
     ).rejects.toMatchObject({ kind: "uncertain" });
   });
 
-  it.each([429, 502])(
+  it.each([429, 503, 504])(
     "bounds HTTP %i error bodies while preserving the outcome",
     async (status) => {
       const cancel = vi.fn();
@@ -362,7 +362,7 @@ describe("image-to-pose uploads", () => {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status })));
       await expect(bounded.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
         statusCode: status,
-        ...(status === 502 ? { kind: "uncertain" } : { kind: "http", apiMessage: "bounded" }),
+        ...(status >= 500 ? { kind: "uncertain" } : { kind: "http", apiMessage: "bounded" }),
       });
       expect(cancel).toHaveBeenCalledOnce();
     },

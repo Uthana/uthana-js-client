@@ -213,6 +213,7 @@ function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boo
   if (!primary.isComplete) {
     return false;
   }
+  // Ultra HDR stores the auxiliary JPEG in MPF. Use its byte range to identify the gain map.
   let auxiliarySpan = primaryMetadata.hasGainMapMarker ? primaryMetadata.auxiliarySpan : undefined;
   for (let next = bytes.indexOf(0xff, primary.offset); next !== -1; ) {
     if (bytes[next + 1] !== 0xd8) {

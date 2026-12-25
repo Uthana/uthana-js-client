@@ -74,7 +74,7 @@ export class ItpModule extends BaseModule {
         throw error;
       }
       throw new UthanaError(
-        502,
+        isServerError ? error.statusCode : 502,
         "Pose submission was not confirmed. Check existing jobs before submitting again.",
         "uncertain",
       );
