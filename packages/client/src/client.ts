@@ -23,6 +23,18 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 const INVALID_UPLOAD_RESPONSE =
   "The upload returned an invalid response. Inspect existing work before resubmitting.";
 
+function graphqlTimeoutMs(timeoutSeconds: number): number {
+  if (
+    typeof timeoutSeconds !== "number" ||
+    !Number.isFinite(timeoutSeconds) ||
+    timeoutSeconds <= 0 ||
+    timeoutSeconds > MAX_TIMEOUT_MS / 1000
+  ) {
+    throw new Error("GraphQL timeoutSeconds must be positive and at most 2147483.647 seconds");
+  }
+  return Math.ceil(timeoutSeconds * 1000);
+}
+
 /** Options for UthanaClient construction. */
 export interface UthanaClientOptions {
   /** Delegated bearer token. Supply an empty apiKey when using this option. */
@@ -133,16 +145,7 @@ export class UthanaClient {
     },
   ): Promise<T> {
     const isMutating = getOperationAST(parse(query))?.operation !== "query";
-    const timeoutSeconds = options?.timeoutSeconds ?? this.timeout;
-    if (
-      typeof timeoutSeconds !== "number" ||
-      !Number.isFinite(timeoutSeconds) ||
-      timeoutSeconds <= 0 ||
-      timeoutSeconds > MAX_TIMEOUT_MS / 1000
-    ) {
-      throw new Error("GraphQL timeoutSeconds must be positive and at most 2147483.647 seconds");
-    }
-    const timeoutMs = Math.ceil(timeoutSeconds * 1000);
+    const timeoutMs = graphqlTimeoutMs(options?.timeoutSeconds ?? this.timeout);
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     let signal: AbortSignal;
     if (typeof AbortSignal.timeout === "function") {
@@ -233,7 +236,7 @@ export class UthanaClient {
       method: "POST",
       headers: { Authorization: this._authHeader },
       body: form,
-      signal: AbortSignal.timeout(timeoutSeconds * 1000),
+      signal: AbortSignal.timeout(graphqlTimeoutMs(timeoutSeconds)),
     });
 
     const boundedResponse = this._boundUploadResponse(res);

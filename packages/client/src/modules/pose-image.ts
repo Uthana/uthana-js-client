@@ -7,6 +7,7 @@ const UNREADABLE_IMAGE = "Choose a readable PNG, JPEG, or WebP pose image.";
 const ANIMATED_IMAGE = "Choose a still pose image. Export one frame as PNG, JPEG, or WebP.";
 const XMP_HEADER = "http://ns.adobe.com/xap/1.0/\0";
 const HDR_GAIN_MAP_NAMESPACE = "http://ns.adobe.com/hdr-gain-map/1.0/";
+const HDR_GAIN_MAP_VERSION = /\shdrgm:Version\s*=\s*(["'])1\.0\1(?=[\s/>])/;
 const ISO_GAIN_MAP_HEADER = "urn:iso:std:iso:ts:21496:-1\0";
 
 type JpegMetadata = {
@@ -181,9 +182,15 @@ function readJpegPicture(
     if (marker === 0xe1 || marker === 0xe2) {
       const segment = new TextDecoder().decode(bytes.subarray(offset + 2, offset + length));
       if (marker === 0xe1 && segment.startsWith(XMP_HEADER)) {
-        metadata.hasGainMapMarker ||= segment.includes(HDR_GAIN_MAP_NAMESPACE);
+        metadata.hasGainMapMarker ||=
+          segment.includes(HDR_GAIN_MAP_NAMESPACE) && HDR_GAIN_MAP_VERSION.test(segment);
       } else if (marker === 0xe2) {
-        metadata.hasGainMapMarker ||= segment.startsWith(ISO_GAIN_MAP_HEADER);
+        // ISO 21496-1 has a four-byte version header and at least 33 more bytes on the gain map.
+        const minMetadataBytes = start === 0 ? 4 : 37;
+        metadata.hasGainMapMarker ||=
+          length - 2 >= ISO_GAIN_MAP_HEADER.length + minMetadataBytes &&
+          data.getUint16(offset + 2 + ISO_GAIN_MAP_HEADER.length) === 0 &&
+          segment.startsWith(ISO_GAIN_MAP_HEADER);
         if (segment.startsWith("MPF\0")) {
           metadata.auxiliarySpan = mpfAuxiliarySpan(data, offset + 6, offset + length);
         }

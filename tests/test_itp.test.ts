@@ -16,6 +16,21 @@ const client = new UthanaClient("synthetic-key");
 afterEach(() => vi.unstubAllGlobals());
 
 describe("image-to-pose uploads", () => {
+  it("accepts a fractional timeout using the normal GraphQL rounding", async () => {
+    const timed = new UthanaClient("synthetic-key", { timeout: 0.2505 });
+    const send = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ data: { create_image_to_pose: { job: { id: "job1", status: "READY" } } } }),
+      );
+    vi.stubGlobal("fetch", send);
+    await expect(timed.itp.createFromBytes("pose.jpg", imageBytes("jpeg"))).resolves.toEqual({
+      id: "job1",
+      status: "READY",
+    });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it("accepts a still Ultra HDR JPEG with a gain map", async () => {
     const bytes = imageBytes("ultraHdrJpeg");
     const upload = vi
@@ -217,6 +232,9 @@ describe("image-to-pose uploads", () => {
     const truncatedJpeg = jpeg.slice(0, -8);
     const hdr = imageBytes("ultraHdrJpeg");
     const auxiliary = Buffer.from(hdr).lastIndexOf(Buffer.from([0xff, 0xd8]));
+    const namespaceOnlyGainMap = hdr.slice();
+    const version = Buffer.from(hdr).indexOf('hdrgm:Version="1.0"', auxiliary);
+    namespaceOnlyGainMap.set(new TextEncoder().encode('hdrgm:Unknown="1.0"'), version);
     const shiftedGainMap = new Uint8Array([
       ...hdr.subarray(0, auxiliary),
       0,
@@ -232,6 +250,7 @@ describe("image-to-pose uploads", () => {
       [imageBytes("gif"), "readable"],
       [truncatedJpeg, "readable"],
       [shiftedGainMap, "readable"],
+      [namespaceOnlyGainMap, "readable"],
       [hdr.subarray(0, auxiliary), "readable"],
       [hdr.subarray(0, hdr.length - 8), "readable"],
       [jpegWithoutPixels, "readable"],
