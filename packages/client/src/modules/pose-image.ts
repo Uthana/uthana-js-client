@@ -86,6 +86,7 @@ function readJpegPicture(
   // Walk segments and scans so embedded thumbnails cannot supply the primary image's end marker.
   let offset = start + 2;
   let isScan = false;
+  let hasFrame = false;
   let hasScanData = false;
   while (offset < bytes.length) {
     if (isScan) {
@@ -125,6 +126,18 @@ function readJpegPicture(
     }
     const length = data.getUint16(offset);
     if (length < 2 || offset + length > bytes.length) {
+      return { offset, isComplete: false };
+    }
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (length < 11 || length !== 8 + 3 * data.getUint8(offset + 7)) {
+        return { offset, isComplete: false };
+      }
+      hasFrame = true;
+    }
+    if (
+      marker === 0xda &&
+      (!hasFrame || length < 8 || length !== 6 + 2 * data.getUint8(offset + 2))
+    ) {
       return { offset, isComplete: false };
     }
     offset += length;

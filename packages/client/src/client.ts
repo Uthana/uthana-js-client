@@ -212,12 +212,15 @@ export class UthanaClient {
       pathDefault,
       filename,
       timeoutSeconds = this.timeout,
+      resultFieldErrorsAreUncertain = false,
     }: {
       path?: string;
       pathDefault?: unknown;
       filename?: string;
       /** Override request timeout in seconds. */
       timeoutSeconds?: number;
+      /** A field error inside the mutation result can occur after submission. */
+      resultFieldErrorsAreUncertain?: boolean;
     } = {},
   ): Promise<T> {
     const nulledVars = { ...variables, [variablePath]: null };
@@ -256,6 +259,16 @@ export class UthanaClient {
         );
       if (!hasValidErrors) {
         throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+      }
+      if (resultFieldErrorsAreUncertain) {
+        const mutationField = path?.split(".", 1)[0];
+        const hasResultFieldError = errors.some(
+          (error: { path?: unknown }) =>
+            Array.isArray(error.path) && error.path.length > 1 && error.path[0] === mutationField,
+        );
+        if (hasResultFieldError) {
+          throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+        }
       }
       const first = errors[0] as
         | {

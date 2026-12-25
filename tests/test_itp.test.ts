@@ -41,7 +41,9 @@ describe("image-to-pose uploads", () => {
   it.each(["browser", "node"])(
     "submits the %s snapshot and returns a pollable job",
     async (source) => {
-      const bytes = new Uint8Array([...imageBytes("jpeg"), 0, 0, 0xff, 0xd8, 0x20]);
+      const jpeg = imageBytes("jpeg");
+      const scan = Buffer.from(jpeg).indexOf(Buffer.from([0xff, 0xda]));
+      const bytes = new Uint8Array([...jpeg, 0, 0, 0xff, 0xd8, ...jpeg.subarray(scan)]);
       const send = vi.fn(async (_url: string, init: RequestInit) => {
         const form = init.body;
         expect(form).toBeInstanceOf(FormData);
@@ -245,6 +247,22 @@ describe("image-to-pose uploads", () => {
       expect(send).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("treats errors resolving the pose result as uncertain after submission", async () => {
+    const send = vi.fn().mockResolvedValue(
+      Response.json({
+        data: { create_image_to_pose: null },
+        errors: [
+          { message: "Job status missing", path: ["create_image_to_pose", "job", "status"] },
+        ],
+      }),
+    );
+    vi.stubGlobal("fetch", send);
+    await expect(client.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
+      kind: "uncertain",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 
   it("bounds the decoded response body and cancels an oversized upload response", async () => {
     const encoded = new TextEncoder().encode(
