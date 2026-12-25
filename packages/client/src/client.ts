@@ -302,6 +302,12 @@ export class UthanaClient {
       throw new UthanaError(400, first.message, "graphql", first);
     }
 
+    if (
+      definitiveRejectionType !== undefined &&
+      (json.data === null || typeof json.data !== "object" || Array.isArray(json.data))
+    ) {
+      throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+    }
     const data = (json.data ?? json) as Record<string, unknown>;
     if (path) {
       const parts = path.split(".");

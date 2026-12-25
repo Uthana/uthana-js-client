@@ -209,6 +209,25 @@ describe("image-to-pose uploads", () => {
     },
   );
 
+  it.each([null, [], "invalid", undefined])(
+    "only accepts a confirmed pose job from its GraphQL data envelope",
+    async (data) => {
+      const send = vi.fn().mockResolvedValue(
+        Response.json({
+          data,
+          create_image_to_pose: { job: { id: "unconfirmed-job", status: "READY" } },
+        }),
+      );
+      vi.stubGlobal("fetch", send);
+      await expect(
+        client.itp.createFromBytes("pose.jpg", imageBytes("jpeg")),
+      ).rejects.toMatchObject({
+        kind: "uncertain",
+      });
+      expect(send).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each([
     [".png", undefined, "pose"],
     ["  .jpg", undefined, "pose"],
