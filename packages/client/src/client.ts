@@ -263,12 +263,18 @@ export class UthanaClient {
       }
       if (definitiveRejectionType !== undefined) {
         const mutationField = path?.split(".", 1)[0];
+        const hasExecutionData = "data" in json;
         const hasUnconfirmedExecutionError = errors.some(
-          (error: { path?: unknown; type?: unknown }) =>
-            Array.isArray(error.path) &&
-            error.path.length > 0 &&
-            error.path[0] === mutationField &&
-            (error.path.length > 1 || error.type !== definitiveRejectionType),
+          (error: { path?: unknown; type?: unknown }) => {
+            const isMutationError =
+              Array.isArray(error.path) && error.path.length > 0 && error.path[0] === mutationField;
+            const isRejection =
+              isMutationError &&
+              Array.isArray(error.path) &&
+              error.path.length === 1 &&
+              error.type === definitiveRejectionType;
+            return (hasExecutionData || isMutationError) && !isRejection;
+          },
         );
         if (hasUnconfirmedExecutionError) {
           throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");

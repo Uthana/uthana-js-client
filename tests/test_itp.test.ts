@@ -249,13 +249,20 @@ describe("image-to-pose uploads", () => {
   );
 
   it.each([
-    { path: ["create_image_to_pose"], type: "PoseImageError", kind: "graphql" },
-    { path: ["create_image_to_pose"], type: undefined, kind: "uncertain" },
-    { path: ["create_image_to_pose", "job", "status"], type: undefined, kind: "uncertain" },
-  ])("classifies pose GraphQL execution errors as $kind", async ({ path, type, kind }) => {
+    { path: undefined, type: undefined, hasData: false, kind: "graphql" },
+    { path: undefined, type: undefined, hasData: true, kind: "uncertain" },
+    { path: ["create_image_to_pose"], type: "PoseImageError", hasData: true, kind: "graphql" },
+    { path: ["create_image_to_pose"], type: undefined, hasData: true, kind: "uncertain" },
+    {
+      path: ["create_image_to_pose", "job", "status"],
+      type: undefined,
+      hasData: true,
+      kind: "uncertain",
+    },
+  ])("classifies pose GraphQL execution errors as $kind", async ({ path, type, hasData, kind }) => {
     const send = vi.fn().mockResolvedValue(
       Response.json({
-        data: { create_image_to_pose: null },
+        ...(hasData ? { data: { create_image_to_pose: null } } : {}),
         errors: [{ message: "Pose mutation error", path, type }],
       }),
     );
