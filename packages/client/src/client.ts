@@ -212,15 +212,15 @@ export class UthanaClient {
       pathDefault,
       filename,
       timeoutSeconds = this.timeout,
-      resultFieldErrorsAreUncertain = false,
+      definitiveRejectionType,
     }: {
       path?: string;
       pathDefault?: unknown;
       filename?: string;
       /** Override request timeout in seconds. */
       timeoutSeconds?: number;
-      /** A field error inside the mutation result can occur after submission. */
-      resultFieldErrorsAreUncertain?: boolean;
+      /** When provided, other execution errors may leave the upload unconfirmed. */
+      definitiveRejectionType?: string;
     } = {},
   ): Promise<T> {
     const nulledVars = { ...variables, [variablePath]: null };
@@ -249,6 +249,7 @@ export class UthanaClient {
       const errors = json.errors;
       const hasValidErrors =
         Array.isArray(errors) &&
+        errors.length > 0 &&
         errors.every(
           (error: unknown) =>
             error !== null &&
@@ -260,26 +261,25 @@ export class UthanaClient {
       if (!hasValidErrors) {
         throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
       }
-      if (resultFieldErrorsAreUncertain) {
+      if (definitiveRejectionType !== undefined) {
         const mutationField = path?.split(".", 1)[0];
-        const hasResultFieldError = errors.some(
-          (error: { path?: unknown }) =>
-            Array.isArray(error.path) && error.path.length > 1 && error.path[0] === mutationField,
+        const hasUnconfirmedExecutionError = errors.some(
+          (error: { path?: unknown; type?: unknown }) =>
+            Array.isArray(error.path) &&
+            error.path.length > 0 &&
+            error.path[0] === mutationField &&
+            (error.path.length > 1 || error.type !== definitiveRejectionType),
         );
-        if (hasResultFieldError) {
+        if (hasUnconfirmedExecutionError) {
           throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
         }
       }
-      const first = errors[0] as
-        | {
-            message: string;
-            type?: string;
-            details?: Record<string, unknown>;
-          }
-        | undefined;
-      if (first) {
-        throw new UthanaError(400, first.message, "graphql", first);
-      }
+      const first = errors[0] as {
+        message: string;
+        type?: string;
+        details?: Record<string, unknown>;
+      };
+      throw new UthanaError(400, first.message, "graphql", first);
     }
 
     const data = (json.data ?? json) as Record<string, unknown>;

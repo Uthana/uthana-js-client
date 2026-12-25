@@ -248,18 +248,20 @@ describe("image-to-pose uploads", () => {
     },
   );
 
-  it("treats errors resolving the pose result as uncertain after submission", async () => {
+  it.each([
+    { path: ["create_image_to_pose"], type: "PoseImageError", kind: "graphql" },
+    { path: ["create_image_to_pose"], type: undefined, kind: "uncertain" },
+    { path: ["create_image_to_pose", "job", "status"], type: undefined, kind: "uncertain" },
+  ])("classifies pose GraphQL execution errors as $kind", async ({ path, type, kind }) => {
     const send = vi.fn().mockResolvedValue(
       Response.json({
         data: { create_image_to_pose: null },
-        errors: [
-          { message: "Job status missing", path: ["create_image_to_pose", "job", "status"] },
-        ],
+        errors: [{ message: "Pose mutation error", path, type }],
       }),
     );
     vi.stubGlobal("fetch", send);
     await expect(client.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
-      kind: "uncertain",
+      kind,
     });
     expect(send).toHaveBeenCalledTimes(1);
   });
@@ -297,5 +299,18 @@ describe("image-to-pose uploads", () => {
     });
     expect(cancel).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects empty GraphQL error arrays before falling back to a missing result", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ errors: [] })));
+    await expect(
+      client._graphqlUpload(
+        "mutation { create_video_to_motion { job { id } } }",
+        {},
+        "file",
+        new Blob(["clip"]),
+        { path: "create_video_to_motion.job", pathDefault: {} },
+      ),
+    ).rejects.toMatchObject({ kind: "uncertain" });
   });
 });
