@@ -342,7 +342,7 @@ function UploadVideo() {
 
 ## Image to pose (itp)
 
-Submit one PNG, JPEG, or WebP with a clearly visible person (up to 20 MiB and 20 megapixels). A successful pose costs $0.025. The returned job ID works with `client.jobs.get` and `client.jobs.wait`.
+Submit one still PNG, JPEG, or WebP with a clearly visible person (up to 20 MiB and 20 megapixels). A successful pose costs $0.025. The returned job ID works with `client.jobs.get` and `client.jobs.wait`.
 
 ```ts
 // Node.js
@@ -355,7 +355,7 @@ const finished = await client.jobs.wait(job.id);
 
 In the browser, pass a selected `File` directly to `client.itp.create(file, options)`. In React, initialize `const pose = useUthanaItp()` inside a component under `UthanaProvider`, then call `pose.mutate({ file, motion_name: "Wave", request_id: "wave-01" })` in the file handler. Import the hook from `@uthana/react`. Both interfaces accept an optional `character_id`.
 
-Image-to-Pose checks for a single still PNG, JPEG, or WebP of at most 20 MiB and 20 megapixels before submitting a job.
+The SDK checks the image format, size, dimensions, and container structure before upload. The Uthana API decodes the pixel data and makes the final decision on accepting the image.
 
 Reuse a request ID with identical inputs when recovering a submission. If the job reports no person detected, choose a clearer image and use a new request ID.
 

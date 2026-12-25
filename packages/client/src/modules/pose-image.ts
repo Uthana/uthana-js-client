@@ -126,6 +126,7 @@ function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boo
 }
 
 export async function validatePoseImage(image: Blob): Promise<void> {
+  // shortcut: This is a metadata and container check. Pixel decoding happens on the server.
   checkPoseImageSize(image.size);
   let bytes: Uint8Array<ArrayBuffer>;
   let dimensions: ReturnType<typeof imageSize>;
