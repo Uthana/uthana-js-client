@@ -57,6 +57,36 @@ function hasWebpAnimation(data: DataView): boolean {
   return false;
 }
 
+function hasJpegEnd(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
+  // Skip length-prefixed metadata so a thumbnail's end marker cannot count as the image's end.
+  let offset = 2; // After the start-of-image marker.
+  while (offset + 4 <= bytes.length && bytes[offset] === 0xff) {
+    while (bytes[offset] === 0xff) {
+      offset += 1;
+    }
+    const marker = bytes[offset];
+    offset += 1;
+    if (offset + 2 > bytes.length) {
+      return false;
+    }
+    const length = data.getUint16(offset);
+    if (length < 2 || offset + length >= bytes.length) {
+      return false;
+    }
+    offset += length;
+    if (marker === 0xda) {
+      // Start of the first pixel scan
+      for (let index = bytes.length - 1; index > offset; index -= 1) {
+        if (bytes[index] === 0xd9 && bytes[index - 1] === 0xff) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
 export async function validatePoseImage(image: Blob): Promise<void> {
   checkPoseImageSize(image.size);
   let bytes: Uint8Array<ArrayBuffer>;
@@ -83,6 +113,9 @@ export async function validatePoseImage(image: Blob): Promise<void> {
     throw new UthanaError(400, "Choose a pose image of at most 20 megapixels.", "client");
   }
   const data = new DataView(bytes.buffer);
+  if (type === "jpg" && !hasJpegEnd(bytes, data)) {
+    throw new UthanaError(400, UNREADABLE_IMAGE, "client");
+  }
   const isAnimated =
     (type === "png" && hasPngAnimation(data)) || (type === "webp" && hasWebpAnimation(data));
   if (isAnimated) {

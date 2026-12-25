@@ -171,6 +171,7 @@ describe("image-to-pose uploads", () => {
     new DataView(shortRiff.buffer).setUint32(4, shortRiff.length - 8, true);
     const invalid = [
       [imageBytes("gif"), "readable"],
+      [imageBytes("jpeg").slice(0, -8), "readable"],
       [imageBytes("png").slice(0, -6), "readable"],
       [truncatedWebp, "readable"],
       [shortRiff, "readable"],
@@ -192,14 +193,17 @@ describe("image-to-pose uploads", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("treats malformed successful responses as uncertain", async () => {
-    const send = vi.fn().mockResolvedValue(new Response("{broken JSON", { status: 200 }));
-    vi.stubGlobal("fetch", send);
-    await expect(client.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
-      kind: "uncertain",
-    });
-    expect(send).toHaveBeenCalledTimes(1);
-  });
+  it.each(["{broken JSON", "null"])(
+    "treats invalid successful responses as uncertain",
+    async (body) => {
+      const send = vi.fn().mockResolvedValue(new Response(body, { status: 200 }));
+      vi.stubGlobal("fetch", send);
+      await expect(client.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
+        kind: "uncertain",
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("bounds the decoded response body and cancels an oversized upload response", async () => {
     const encoded = new TextEncoder().encode(

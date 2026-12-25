@@ -235,7 +235,15 @@ export class UthanaClient {
       throw new UthanaError(res.status, await res.text(), "http");
     }
 
-    const json = await this._readUploadResponse(res);
+    const payload = await this._readUploadResponse(res);
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new UthanaError(
+        502,
+        "The upload returned an invalid response. Inspect existing work before resubmitting.",
+        "uncertain",
+      );
+    }
+    const json = payload as Record<string, unknown>;
     if (json.errors) {
       const errs = json.errors as Array<{
         message: string;
@@ -260,10 +268,10 @@ export class UthanaClient {
     return data as T;
   }
 
-  private async _readUploadResponse(response: Response): Promise<Record<string, unknown>> {
+  private async _readUploadResponse(response: Response): Promise<unknown> {
     const limit = this._maxMutationResponseBytes;
     if (limit == null || response.body == null) {
-      return (await response.json()) as Record<string, unknown>;
+      return response.json();
     }
     let bytesRead = 0;
     const boundedBody = response.body.pipeThrough(
@@ -281,7 +289,7 @@ export class UthanaClient {
         },
       }),
     );
-    return (await new Response(boundedBody).json()) as Record<string, unknown>;
+    return new Response(boundedBody).json();
   }
 
   _motionUrl(options: {
