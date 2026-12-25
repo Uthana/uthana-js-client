@@ -12,6 +12,20 @@ function imageBytes(key: string): Uint8Array<ArrayBuffer> {
   return new Uint8Array(Buffer.from(images[key], "base64"));
 }
 
+function replaceXmpWithIso(jpeg: Buffer, from: number, metadata: Buffer): number {
+  const payload = Buffer.concat([Buffer.from("urn:iso:std:iso:ts:21496:-1\0"), metadata]);
+  const xmp = jpeg.indexOf("http://ns.adobe.com/xap/1.0/\0", from);
+  const end = xmp - 2 + jpeg.readUInt16BE(xmp - 2);
+  const padding = xmp + payload.length;
+  jpeg[xmp - 3] = 0xe2;
+  jpeg.writeUInt16BE(payload.length + 2, xmp - 2);
+  payload.copy(jpeg, xmp);
+  // Use an ignorable segment to keep the MPF byte ranges unchanged.
+  jpeg.writeUInt16BE(0xffef, padding);
+  jpeg.writeUInt16BE(end - padding - 2, padding + 2);
+  return padding - metadata.length;
+}
+
 const client = new UthanaClient("synthetic-key");
 afterEach(() => vi.unstubAllGlobals());
 
@@ -65,6 +79,31 @@ describe("image-to-pose uploads", () => {
       }
     },
   );
+
+  it("requires enough ISO metadata for the gain map's declared channel count", async () => {
+    const jpeg = Buffer.from(imageBytes("ultraHdrJpeg"));
+    const auxiliary = jpeg.lastIndexOf(Buffer.from([0xff, 0xd8]));
+    const values = Buffer.alloc(5 + 7 * 8);
+    for (let offset = 9; offset < values.length; offset += 8) values.writeUInt32BE(1, offset);
+    replaceXmpWithIso(jpeg, 0, Buffer.alloc(4));
+    const metadata = replaceXmpWithIso(jpeg, auxiliary, values);
+    const upload = vi
+      .spyOn(client, "_graphqlUpload")
+      .mockResolvedValue({ id: "job1", status: "READY" });
+    try {
+      await expect(client.itp.createFromBytes("pose.jpg", jpeg)).resolves.toEqual({
+        id: "job1",
+        status: "READY",
+      });
+      jpeg[metadata + 4] = 0x80; // The same payload is too short for a three-channel gain map.
+      await expect(client.itp.createFromBytes("pose.jpg", jpeg)).rejects.toMatchObject({
+        kind: "client",
+      });
+      expect(upload).toHaveBeenCalledOnce();
+    } finally {
+      upload.mockRestore();
+    }
+  });
 
   it("accepts a File selected in another browser window", async () => {
     const browser = new JSDOM("<iframe></iframe>");
@@ -262,9 +301,7 @@ describe("image-to-pose uploads", () => {
     const imageCount = extraImage.indexOf(Buffer.from([0x01, 0xb0]), tiff);
     extraImage.writeUInt32LE(3, imageCount + 8);
     const mixedSignals = Buffer.from(hdr);
-    const primaryXmp = mixedSignals.indexOf("http://ns.adobe.com/xap/1.0/\0");
-    mixedSignals[primaryXmp - 3] = 0xe2;
-    mixedSignals.write("urn:iso:std:iso:ts:21496:-1\0\0\0\0\0", primaryXmp);
+    replaceXmpWithIso(mixedSignals, 0, Buffer.alloc(4));
     const shiftedGainMap = new Uint8Array([
       ...hdr.subarray(0, auxiliary),
       0,
@@ -429,4 +466,17 @@ describe("image-to-pose uploads", () => {
       expect(cancel).toHaveBeenCalledOnce();
     },
   );
+
+  it("keeps the HTTP status when reading the error body fails", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new TypeError("Connection dropped while reading the body"));
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 504 })));
+    await expect(client.itp.createFromBytes("pose.jpg", imageBytes("jpeg"))).rejects.toMatchObject({
+      statusCode: 504,
+      kind: "uncertain",
+    });
+  });
 });

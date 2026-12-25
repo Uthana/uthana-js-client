@@ -49,6 +49,31 @@ function hasXmpGainMapVersion(packet: string): boolean {
   }
 }
 
+function hasIsoGainMapMetadata(
+  data: DataView,
+  start: number,
+  end: number,
+  primary: boolean,
+): boolean {
+  // The primary stores only the minimum and writer versions.
+  if (end - start < 4 || data.getUint16(start) !== 0) return false;
+  if (primary) return true;
+  const values = start + 5;
+  if (values > end) return false;
+  const flags = data.getUint8(start + 4);
+  const channels = (flags & 0x80) !== 0 ? 3 : 1;
+  const fractions = 2 + 5 * channels; // Two headroom values and five values per channel.
+  if ((flags & 0x08) !== 0) {
+    // Legacy representation with one shared denominator.
+    return end - values >= 4 + fractions * 4 && data.getUint32(values) !== 0;
+  }
+  if (end - values < fractions * 8) return false;
+  for (let index = 0; index < fractions; index++) {
+    if (data.getUint32(values + 8 * index + 4) === 0) return false;
+  }
+  return true;
+}
+
 function mpfImageSpans(data: DataView, start: number, end: number): JpegMetadata["mpf"] {
   // MPEntry is a TIFF tag containing two 16-byte records for the image and gain map.
   if (end - start < 8) {
@@ -223,12 +248,14 @@ function readJpegPicture(
       if (marker === 0xe1 && segment.startsWith(XMP_HEADER)) {
         metadata.hasXmpGainMap ||= hasXmpGainMapVersion(segment.slice(XMP_HEADER.length));
       } else if (marker === 0xe2) {
-        // ISO 21496-1 has a four-byte version header and at least 33 more bytes on the gain map.
-        const minMetadataBytes = start === 0 ? 4 : 37;
         metadata.hasIsoGainMap ||=
-          length - 2 >= ISO_GAIN_MAP_HEADER.length + minMetadataBytes &&
-          data.getUint16(offset + 2 + ISO_GAIN_MAP_HEADER.length) === 0 &&
-          segment.startsWith(ISO_GAIN_MAP_HEADER);
+          segment.startsWith(ISO_GAIN_MAP_HEADER) &&
+          hasIsoGainMapMetadata(
+            data,
+            offset + 2 + ISO_GAIN_MAP_HEADER.length,
+            offset + length,
+            start === 0,
+          );
         if (segment.startsWith("MPF\0")) {
           metadata.mpf = mpfImageSpans(data, offset + 6, offset + length);
         }

@@ -241,7 +241,10 @@ export class UthanaClient {
 
     const boundedResponse = this._boundUploadResponse(res);
     if (!res.ok) {
-      throw new UthanaError(res.status, await boundedResponse.text(), "http");
+      const message = await boundedResponse
+        .text()
+        .catch(() => "The upload error body could not be read.");
+      throw new UthanaError(res.status, message, "http");
     }
 
     const payload: unknown = await boundedResponse.json();
