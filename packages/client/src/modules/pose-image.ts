@@ -78,24 +78,32 @@ function hasWebpAnimation(data: DataView): boolean {
   return false;
 }
 
-function jpegEnd(bytes: Uint8Array<ArrayBuffer>, data: DataView, start = 0): number | undefined {
+function jpegEnd(
+  bytes: Uint8Array<ArrayBuffer>,
+  data: DataView,
+  start: number,
+  limit: number,
+): number | undefined {
   // Walk segments and scans so embedded thumbnails cannot supply the primary image's end marker.
   let offset = start + 2;
   let isScan = false;
   let hasScanData = false;
-  while (offset < bytes.length) {
+  while (offset < limit) {
     if (isScan) {
       const nextMarker = bytes.indexOf(0xff, offset);
-      hasScanData ||= nextMarker > offset;
-      offset = nextMarker;
-      if (offset === -1) {
+      if (nextMarker === -1 || nextMarker >= limit) {
         return undefined;
       }
+      hasScanData ||= nextMarker > offset;
+      offset = nextMarker;
     } else if (bytes[offset] !== 0xff) {
       return undefined;
     }
-    while (bytes[offset] === 0xff) {
+    while (offset < limit && bytes[offset] === 0xff) {
       offset += 1;
+    }
+    if (offset === limit) {
+      return undefined;
     }
     const marker = bytes[offset];
     offset += 1;
@@ -109,14 +117,14 @@ function jpegEnd(bytes: Uint8Array<ArrayBuffer>, data: DataView, start = 0): num
     if (marker === 0xd9) {
       return hasScanData ? offset : undefined;
     }
-    if (marker === 0xd8 || marker === 0x00 || offset + 2 > bytes.length) {
+    if (marker === 0xd8 || marker === 0x00 || offset + 2 > limit) {
       return undefined;
     }
     if (marker === 0x01) {
       continue; // Standalone temporary marker used by arithmetic coding.
     }
     const length = data.getUint16(offset);
-    if (length < 2 || offset + length > bytes.length) {
+    if (length < 2 || offset + length > limit) {
       return undefined;
     }
     offset += length;
@@ -126,16 +134,22 @@ function jpegEnd(bytes: Uint8Array<ArrayBuffer>, data: DataView, start = 0): num
 }
 
 function hasSingleJpegImage(bytes: Uint8Array<ArrayBuffer>, data: DataView): boolean {
-  const end = jpegEnd(bytes, data);
+  const end = jpegEnd(bytes, data, 0, bytes.length);
   if (end === undefined) {
     return false;
   }
+  let candidate: number | undefined;
   for (let next = bytes.indexOf(0xff, end); next !== -1; next = bytes.indexOf(0xff, next + 1)) {
-    if (bytes[next + 1] === 0xd8) {
-      return jpegEnd(bytes, data, next) === undefined;
+    if (bytes[next + 1] !== 0xd8) {
+      continue;
     }
+    // Bound each candidate by the next start marker so scanning padding stays linear.
+    if (candidate !== undefined && jpegEnd(bytes, data, candidate, next) !== undefined) {
+      return false;
+    }
+    candidate = next;
   }
-  return true;
+  return candidate === undefined || jpegEnd(bytes, data, candidate, bytes.length) === undefined;
 }
 
 export async function validatePoseImage(image: Blob): Promise<void> {

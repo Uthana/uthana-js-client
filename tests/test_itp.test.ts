@@ -208,6 +208,7 @@ describe("image-to-pose uploads", () => {
       [jpegWithoutPixels, "readable"],
       [new Uint8Array([...truncatedJpeg, ...jpeg]), "readable"],
       [new Uint8Array([...jpeg, ...jpeg]), "readable"],
+      [new Uint8Array([...jpeg, 0, 0xff, 0xd8, 0x20, ...jpeg]), "readable"],
       [imageBytes("png").slice(0, -6), "readable"],
       [pngWithoutPixels, "readable"],
       [imageBytes("pngWithSeparatedData"), "readable"],
