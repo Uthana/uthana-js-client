@@ -22,6 +22,7 @@ export {
   useUthanaJob,
   useUthanaJobs,
   useUthanaLocomotionStyles,
+  useUthanaMirrorMotion,
   useUthanaMotion,
   useUthanaMotionCatalog,
   useUthanaMotionDownloads,

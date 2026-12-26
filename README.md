@@ -576,6 +576,17 @@ function BakeGltf({ characterId }: { characterId: string }) {
 }
 ```
 
+## Mirror a motion
+
+Save a left-to-right mirrored copy of a motion as a new motion. The source is kept.
+
+```ts
+const mirrored = await client.motions.mirror(motionId, { name: "Left-handed swing" });
+console.log(mirrored.id);
+```
+
+Mirroring swaps left and right, so a right-handed action becomes left-handed. The copy has the same length and frame rate as the source and is charged per second of output. Omit `name` to use the source name followed by `(mirrored)`. In React, use `useUthanaMirrorMotion`.
+
 ## Stitch motions
 
 ### Simple join
@@ -776,6 +787,7 @@ try {
 | `useUthanaVtm`                               | Video-to-motion mutation                  |
 | `useUthanaLocomotionStyles`                  | List locomotion `style_id` values         |
 | `useUthanaCreateLocomotion`                  | Create locomotion mutation                |
+| `useUthanaMirrorMotion`                      | Mirrored copy mutation (charged)          |
 
 ## Custom domain
 

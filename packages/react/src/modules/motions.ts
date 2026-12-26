@@ -106,6 +106,23 @@ export function useUthanaCreateLoopedMotion() {
   });
 }
 
+/** Hook to create a mirrored copy of a motion. Charged; no retries. Invalidates motions on success. */
+export function useUthanaMirrorMotion() {
+  const client = useUthanaClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { motionId: string; name?: string; timeoutSeconds?: number }) =>
+      client.motions.mirror(params.motionId, {
+        name: params.name,
+        timeoutSeconds: params.timeoutSeconds,
+      }),
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: MOTIONS_QUERY_KEY });
+    },
+  });
+}
+
 /** Hook to fetch a motion preview WebM. Disabled when characterId or motionId is null. Does not charge download seconds. */
 export function useUthanaMotionPreview(characterId: string | null, motionId: string | null) {
   const client = useUthanaClient();

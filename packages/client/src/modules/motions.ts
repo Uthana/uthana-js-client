@@ -17,6 +17,7 @@ import {
   LIST_LOCOMOTION_STYLES,
   LIST_MOTIONS,
   LIST_MOTIONS_PAGED,
+  MIRROR_MOTION,
   MOTION_CATALOG,
   MOTION_DOWNLOAD_ALLOWED,
   RATE_MOTION,
@@ -55,7 +56,7 @@ const SHARE_IMAGE_HEIGHT_PX = 157;
 const ROBOT_DOWNLOAD_TIMEOUT_SECONDS = 660;
 const ROBOT_DOWNLOAD_FPS = [24, 30, 60];
 
-/** Motion management: list, download, delete, rename, favorite, stitch, loop. */
+/** Motion management: list, download, delete, rename, favorite, stitch, loop, mirror. */
 export class MotionsModule extends BaseModule {
   constructor(client: UthanaClient) {
     super(client);
@@ -111,6 +112,37 @@ export class MotionsModule extends BaseModule {
       { motion_id: motionId, start, end, name },
       { path: "trim_and_loop_motion.motion" },
     );
+  }
+
+  /**
+   * Create a left-to-right mirrored copy of a motion as a new motion. Left and right swap, so a
+   * right-handed action becomes left-handed. The source is kept and the copy has the same length.
+   * Omit name to use the source name followed by "(mirrored)". Charged per second of output.
+   * Default timeout 360s. No retries. Missing motion ID raises kind="uncertain".
+   */
+  async mirror(
+    motionId: string,
+    { name, timeoutSeconds = 360 }: { name?: string; timeoutSeconds?: number } = {},
+  ): Promise<Motion> {
+    if (typeof motionId !== "string" || !motionId.trim()) {
+      throw new Error("motionId must be a non-empty string");
+    }
+    if (name != null && (typeof name !== "string" || !name.trim())) {
+      throw new Error("name must be a non-empty string when provided");
+    }
+    const motion = await this._client._graphql<Motion | null>(
+      MIRROR_MOTION,
+      { motion_id: motionId, motion_name: name ?? null },
+      { path: "mirror_motion.motion", timeoutSeconds },
+    );
+    if (!motion || typeof motion.id !== "string" || !motion.id.trim()) {
+      throw new UthanaError(
+        502,
+        "The operation returned no motion ID and may have succeeded. Inspect existing work before resubmitting.",
+        "uncertain",
+      );
+    }
+    return motion;
   }
 
   /** Stitch two motion objects with an optional outgoing transition with server preparation.
