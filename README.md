@@ -211,14 +211,35 @@ function GenerateButton() {
 Use an existing motion ID and a prompt of up to 2,000 characters. Include `character_id` in the options when the character’s proportions matter. Each saved edit creates a separate motion and incurs the [edit price](https://uthana.com/docs/api/capabilities/edit-motion), including saves with warnings.
 
 ```ts
-const job = await client.motions.createEditJob(
-  motionId,
-  "Raise the waving hand above the head. Keep the timing and foot placement.",
-);
-if (!job.id) throw new Error("Check recent jobs before retrying");
+import { UthanaError } from "@uthana/client";
+
+let job;
+try {
+  job = await client.motions.createEditJob(
+    motionId,
+    "Raise the waving hand above the head. Keep the timing and foot placement.",
+  );
+} catch (error) {
+  if (error instanceof UthanaError && error.kind === "uncertain") {
+    console.warn("Check recent jobs before resubmitting. Another saved edit costs extra.");
+  }
+  throw error;
+}
+
+// wait throws if the job fails. Keep job.id if polling times out.
 const finished = await client.jobs.wait(job.id, { timeoutMs: 900_000 });
-const edit = finished.result?.result as { id: string; warning?: string };
-console.log(edit.id, edit.warning);
+const edit = finished.result?.result;
+if (
+  !edit ||
+  typeof edit !== "object" ||
+  !("id" in edit) ||
+  typeof edit.id !== "string" ||
+  !edit.id.trim()
+) {
+  throw new Error(`Check job ${job.id} for the saved motion ID.`);
+}
+console.log(edit.id);
+if ("warning" in edit && typeof edit.warning === "string") console.warn(edit.warning);
 ```
 
 If a response is lost, [check the job before submitting again](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses). Each saved edit is billed separately. In React, call `const editJob = useUthanaCreateEditJob()` at the top of your component. In the submit handler, call `editJob.mutate({ motion_id, prompt })`.

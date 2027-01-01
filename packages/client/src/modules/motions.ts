@@ -103,7 +103,7 @@ export class MotionsModule extends BaseModule {
     motionId: string,
     prompt: string,
     options: MotionEditOptions = {},
-  ): Promise<Job> {
+  ): Promise<Job & { id: string }> {
     if (
       typeof prompt !== "string" ||
       !prompt.trim() ||
@@ -130,7 +130,7 @@ export class MotionsModule extends BaseModule {
     ) {
       throw new UthanaError(502, "Edit submission could not be confirmed", "uncertain");
     }
-    return job;
+    return { id: job.id, status: job.status };
   }
 
   /** Create a trimmed motion from normalized start/end fractions (no looping). */
