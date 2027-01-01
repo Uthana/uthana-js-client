@@ -631,7 +631,7 @@ it("keeps a lost video upload response uncertain after HTTP headers arrive", asy
   ).rejects.toMatchObject({ kind: "uncertain", statusCode: 504 });
 });
 
-it.each([[], false, "invalid"].map((data) => ({ data })))(
+it.each([[], false, "invalid", {}, { other: null }].map((data) => ({ data })))(
   "keeps malformed pose data uncertain despite a rejection",
   async ({ data }) => {
     const errors = [{ message: "bad", type: "PoseImageError", path: ["create_image_to_pose"] }];

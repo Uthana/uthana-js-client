@@ -424,7 +424,7 @@ Use the returned `id` and `character_id` to download the pose. If you lose the s
 
 In a browser, pass a selected `File` to `client.itp.create(file, { request_id: requestId })`. In React, import `useUthanaItp` from `@uthana/react` and call `const pose = useUthanaItp()` under `UthanaProvider`. In the submit handler, call `pose.mutate({ file, motion_name: "Wave", request_id: requestId })`. Both accept an optional `character_id`.
 
-The SDK checks the file type, size, dimensions and image data before upload. Uthana decodes the image and checks for a person. An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still.
+Before upload, the SDK checks the file type, size, dimensions and file structure. The server decodes the pixels and checks for a person. A corrupt image can pass the local checks and still fail on the server. An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still.
 
 See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses).
 

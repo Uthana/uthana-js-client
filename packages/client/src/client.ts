@@ -47,7 +47,7 @@ function checkMutationResponse(
   if (
     mutationField &&
     json.data != null &&
-    (typeof json.data !== "object" || Array.isArray(json.data))
+    (typeof json.data !== "object" || Array.isArray(json.data) || !(mutationField in json.data))
   ) {
     throw new UthanaError(failed ? status : 502, INVALID_MUTATION_RESPONSE, "uncertain");
   }
