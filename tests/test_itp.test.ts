@@ -572,3 +572,20 @@ it.each([
     kind,
   });
 });
+
+it("preserves a rate limit when the bounded response ends inside JSON", async () => {
+  const bounded = new UthanaClient("test", { maxMutationResponseBytes: 8 });
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ errors: [{ message: "too many requests" }] }, { status: 429 }),
+      ),
+  );
+  await expect(bounded.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
+    kind: "http",
+    statusCode: 429,
+    apiMessage: '{"errors',
+  });
+});

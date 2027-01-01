@@ -320,8 +320,20 @@ export class UthanaClient {
           .text()
           .catch(() => "The upload error body could not be read.");
         if (isPose && res.status < 500 && message.trimStart().startsWith("{")) {
-          const body = JSON.parse(message);
-          if (body.data?.create_image_to_pose != null) {
+          // The error body may be a bounded prefix. Only inspect complete JSON.
+          let body: Record<string, unknown>;
+          try {
+            body = JSON.parse(message);
+          } catch {
+            throw new UthanaError(res.status, message, "http");
+          }
+          const data = body.data;
+          if (
+            data &&
+            typeof data === "object" &&
+            "create_image_to_pose" in data &&
+            data.create_image_to_pose != null
+          ) {
             throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
           }
           if ("errors" in body) checkMutationResponse(body, "create_image_to_pose");
