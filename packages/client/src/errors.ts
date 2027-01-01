@@ -48,11 +48,18 @@ export class UthanaError extends globalThis.Error {
   }
 }
 
-/** Fetch failures can be wrapped in Graffle pipeline errors. GraphQL errors stay definitive. */
+/** Fetch failures can be wrapped in Graffle pipeline errors. Nested response fields resolve after the mutation runs. */
 export function isAmbiguousTransportError(error: unknown): boolean {
   const seen = new Set<unknown>();
   while (error instanceof Error && !seen.has(error)) {
     seen.add(error);
+    if (
+      "errors" in error &&
+      Array.isArray(error.errors) &&
+      error.errors.some((e) => Array.isArray(e?.context?.path) && e.context.path.length > 1)
+    ) {
+      return true;
+    }
     if ("context" in error && error.context !== null && typeof error.context === "object") {
       const context = error.context;
       if ("hookName" in context && (context.hookName === "encode" || context.hookName === "pack")) {

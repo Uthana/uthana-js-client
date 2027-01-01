@@ -31,3 +31,30 @@ it("recognizes real Graffle-wrapped network failures without retrying a paid mut
   });
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it("treats failed edit result fields as uncertain even after another GraphQL error", async () => {
+  const request = vi.fn().mockResolvedValue(
+    Response.json({
+      data: null,
+      errors: [
+        { message: "Submission error" },
+        { message: "Unavailable", path: ["create_motion_edit_job", "job", "id"] },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", request);
+  await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
+    kind: "uncertain",
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("preserves pre-execution edit validation errors", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json({ errors: [{ message: "Invalid variable" }] })),
+  );
+  await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
+    errors: [expect.objectContaining({ message: "Invalid variable" })],
+  });
+});
