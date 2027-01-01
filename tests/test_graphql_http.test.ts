@@ -70,6 +70,39 @@ it.each([
 ])("preserves definitive edit validation errors", async (error) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ errors: [error] })));
   await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
-    errors: [expect.objectContaining({ message: "Invalid variable" })],
+    kind: "graphql",
+    apiMessage: "Invalid variable",
+  });
+});
+
+it("does not treat a returned job with a rejection as safe to retry", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      Response.json({
+        data: { create_motion_edit_job: { job: { id: "j1", status: "READY" } } },
+        errors: [
+          { message: "Denied", path: ["create_motion_edit_job"], type: "InsufficientBalance" },
+        ],
+      }),
+    ),
+  );
+  await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
+    kind: "uncertain",
+  });
+});
+
+it("treats a gateway error with a GraphQL body as unconfirmed", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ errors: [{ message: "upstream unavailable" }] }, { status: 502 }),
+      ),
+  );
+  await expect(new UthanaClient("test").motions.mirror("m1")).rejects.toMatchObject({
+    kind: "uncertain",
+    statusCode: 502,
   });
 });

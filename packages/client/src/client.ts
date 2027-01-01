@@ -20,8 +20,84 @@ import type { CreateCharacterResult, ModelType, OutputFormat } from "./types";
 import { DEFAULT_TIMEOUT } from "./types";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
-const INVALID_UPLOAD_RESPONSE =
-  "The upload returned an invalid response. Inspect existing work before resubmitting.";
+const INVALID_MUTATION_RESPONSE =
+  "Submission could not be confirmed. Inspect existing work before resubmitting.";
+
+// These mutations can save or queue a paid result before GraphQL resolves its fields.
+const paidFields = ["create_motion_edit_job", "mirror_motion", "create_text_to_motion"];
+const rejections = [
+  "LoginRequired",
+  "RoleRequired",
+  "UserAccessRequired",
+  "RegionRestricted",
+  "JobLimitExceeded",
+  "InsufficientBalance",
+];
+
+const envelopeOptions = {
+  output: { envelope: { enabled: true, errors: { execution: true, other: false } } },
+} as const;
+
+function checkMutationResponse(json: Record<string, unknown>, mutationField?: string): void {
+  if (json.response instanceof Response && json.response.status >= 500) {
+    throw new UthanaError(json.response.status, INVALID_MUTATION_RESPONSE, "uncertain");
+  }
+  if (json.errors !== undefined) {
+    const errors = json.errors;
+    const hasValidErrors =
+      Array.isArray(errors) &&
+      errors.length > 0 &&
+      errors.every(
+        (error: unknown) =>
+          error !== null &&
+          typeof error === "object" &&
+          "message" in error &&
+          typeof error.message === "string" &&
+          Boolean(error.message.trim()),
+      );
+    if (!hasValidErrors) {
+      throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
+    }
+    if (mutationField) {
+      const hasExecutionData = "data" in json;
+      const hasMutationData =
+        json.data !== null &&
+        typeof json.data === "object" &&
+        (json.data as Record<string, unknown>)[mutationField] != null;
+      const hasUnconfirmedExecutionError = errors.some(
+        (error: { path?: unknown; type?: unknown }) => {
+          const isRejection =
+            !hasMutationData &&
+            Array.isArray(error.path) &&
+            error.path[0] === mutationField &&
+            error.path.length === 1 &&
+            typeof error.type === "string" &&
+            (rejections.includes(error.type) ||
+              (mutationField === "create_motion_edit_job" &&
+                error.type === "InvalidMotionEditPrompt") ||
+              (mutationField === "create_image_to_pose" && error.type === "PoseImageError"));
+          return (hasExecutionData || "path" in error) && !isRejection;
+        },
+      );
+      if (hasUnconfirmedExecutionError) {
+        throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
+      }
+    }
+    const first = errors[0] as {
+      message: string;
+      type?: string;
+      details?: Record<string, unknown>;
+    };
+    throw new UthanaError(400, first.message, "graphql", first);
+  }
+
+  if (
+    mutationField &&
+    (json.data === null || typeof json.data !== "object" || Array.isArray(json.data))
+  ) {
+    throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
+  }
+}
 
 function graphqlDeadline(timeoutSeconds: number): { signal: AbortSignal; clear: () => void } {
   if (
@@ -86,12 +162,7 @@ export class UthanaClient {
   readonly org: OrgModule;
   readonly jobs: JobsModule;
 
-  private readonly _graffle: {
-    gql: (query: string) => { $send: (vars?: Record<string, unknown>) => Promise<unknown> };
-    transport: (options: { raw: { signal: AbortSignal } }) => {
-      gql: (query: string) => { $send: (vars?: Record<string, unknown>) => Promise<unknown> };
-    };
-  };
+  private readonly _graffle;
   private readonly _authHeader: string;
 
   constructor(
@@ -153,11 +224,17 @@ export class UthanaClient {
     },
   ): Promise<T> {
     const isMutating = getOperationAST(parse(query))?.operation !== "query";
+    const field = options?.path?.split(".", 1)[0];
+    const inspectResult = isMutating && field !== undefined && paidFields.includes(field);
     const { signal, clear } = graphqlDeadline(options?.timeoutSeconds ?? this.timeout);
     let result: Record<string, unknown>;
     try {
-      const doc = this._graffle.transport({ raw: { signal } }).gql(query);
-      result = (await doc.$send(variables)) as Record<string, unknown>;
+      const transport = this._graffle.transport({ raw: { signal } });
+      result = (
+        inspectResult
+          ? await transport.with(envelopeOptions).gql(query).$send(variables)
+          : await transport.gql(query).$send(variables)
+      ) as Record<string, unknown>;
     } catch (error) {
       if (isMutating && isAmbiguousTransportError(error)) {
         throw new UthanaError(
@@ -181,6 +258,7 @@ export class UthanaClient {
         isMutating ? "uncertain" : "response_too_large",
       );
     }
+    if (inspectResult) checkMutationResponse(result, field);
     const data = (result?.data ?? result) as Record<string, unknown>;
 
     if (options?.path) {
@@ -212,15 +290,12 @@ export class UthanaClient {
       pathDefault,
       filename,
       timeoutSeconds = this.timeout,
-      definitiveRejectionType,
     }: {
       path?: string;
       pathDefault?: unknown;
       filename?: string;
       /** Override request timeout in seconds. */
       timeoutSeconds?: number;
-      /** When provided, other execution errors may leave the upload unconfirmed. */
-      definitiveRejectionType?: string;
     } = {},
   ): Promise<T> {
     const nulledVars = { ...variables, [variablePath]: null };
@@ -250,64 +325,13 @@ export class UthanaClient {
       clear();
     }
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
-      throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
+      throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
     }
     const json = payload as Record<string, unknown>;
-    if (json.errors !== undefined) {
-      const errors = json.errors;
-      const hasValidErrors =
-        Array.isArray(errors) &&
-        errors.length > 0 &&
-        errors.every(
-          (error: unknown) =>
-            error !== null &&
-            typeof error === "object" &&
-            "message" in error &&
-            typeof error.message === "string" &&
-            Boolean(error.message.trim()),
-        );
-      if (!hasValidErrors) {
-        throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
-      }
-      if (definitiveRejectionType !== undefined) {
-        const mutationField = path?.split(".", 1)[0];
-        const hasExecutionData = "data" in json;
-        const hasMutationData =
-          mutationField !== undefined &&
-          json.data !== null &&
-          typeof json.data === "object" &&
-          (json.data as Record<string, unknown>)[mutationField] != null;
-        const hasUnconfirmedExecutionError = errors.some(
-          (error: { path?: unknown; type?: unknown }) => {
-            const isMutationError =
-              Array.isArray(error.path) && error.path.length > 0 && error.path[0] === mutationField;
-            const isRejection =
-              !hasMutationData &&
-              isMutationError &&
-              Array.isArray(error.path) &&
-              error.path.length === 1 &&
-              error.type === definitiveRejectionType;
-            return (hasExecutionData || "path" in error) && !isRejection;
-          },
-        );
-        if (hasUnconfirmedExecutionError) {
-          throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
-        }
-      }
-      const first = errors[0] as {
-        message: string;
-        type?: string;
-        details?: Record<string, unknown>;
-      };
-      throw new UthanaError(400, first.message, "graphql", first);
-    }
-
-    if (
-      definitiveRejectionType !== undefined &&
-      (json.data === null || typeof json.data !== "object" || Array.isArray(json.data))
-    ) {
-      throw new UthanaError(502, INVALID_UPLOAD_RESPONSE, "uncertain");
-    }
+    checkMutationResponse(
+      json,
+      path?.split(".", 1)[0] === "create_image_to_pose" ? "create_image_to_pose" : undefined,
+    );
     const data = (json.data ?? json) as Record<string, unknown>;
     if (path) {
       const parts = path.split(".");

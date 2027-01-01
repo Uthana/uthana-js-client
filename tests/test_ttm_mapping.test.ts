@@ -16,6 +16,7 @@ const createChain = () => {
   const chain = {
     transport: () => chain,
     use: () => chain,
+    with: () => chain,
     gql: mockGql,
   };
   return chain;

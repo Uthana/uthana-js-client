@@ -78,7 +78,6 @@ export class ItpModule extends BaseModule {
         {
           path: "create_image_to_pose.job",
           filename,
-          definitiveRejectionType: "PoseImageError",
         },
       );
     } catch (error) {

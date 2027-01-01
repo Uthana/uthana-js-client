@@ -48,40 +48,11 @@ export class UthanaError extends globalThis.Error {
   }
 }
 
-// These mutations can save or queue a paid result before GraphQL resolves its fields.
-const paidFields = ["create_motion_edit_job", "mirror_motion", "create_text_to_motion"];
-const rejections = [
-  "LoginRequired",
-  "RoleRequired",
-  "UserAccessRequired",
-  "RegionRestricted",
-  "JobLimitExceeded",
-  "InsufficientBalance",
-];
-
-/** Graffle wraps both network failures and individual GraphQL errors. */
+/** Graffle can wrap a network failure in several pipeline errors. */
 export function isAmbiguousTransportError(error: unknown): boolean {
   const seen = new Set<unknown>();
   while (error instanceof Error && !seen.has(error)) {
     seen.add(error);
-    if (
-      "errors" in error &&
-      Array.isArray(error.errors) &&
-      error.errors.some((e) => {
-        const context = e?.context;
-        return (
-          paidFields.includes(context?.path?.[0]) &&
-          !(
-            context.path.length === 1 &&
-            (rejections.includes(context.type) ||
-              (context.path[0] === "create_motion_edit_job" &&
-                context.type === "InvalidMotionEditPrompt"))
-          )
-        );
-      })
-    ) {
-      return true;
-    }
     if ("context" in error && error.context !== null && typeof error.context === "object") {
       const context = error.context;
       if ("hookName" in context && (context.hookName === "encode" || context.hookName === "pack")) {
