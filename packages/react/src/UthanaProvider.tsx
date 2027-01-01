@@ -46,6 +46,11 @@ export function useUthanaClient(): UthanaClient {
   return getUthanaClient();
 }
 
+/** A mutation belongs to both the submitting client and its selected account. */
+export function useUthanaMutationScope(client: UthanaClient) {
+  return [getUthanaClientScope(client), useContext(QueryScopeContext)] as const;
+}
+
 /** Stable public account/organization namespace for hydrated query keys. */
 export function useUthanaQueryScope(client: UthanaClient): string {
   const scope = useContext(QueryScopeContext);

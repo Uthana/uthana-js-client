@@ -7,7 +7,7 @@ import type { MotionRatingValue, Motion, MotionPage, MotionPageOptions } from "@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getUthanaClientScope } from "../client";
-import { useUthanaClient, useUthanaQueryScope } from "../UthanaProvider";
+import { useUthanaMutationScope, useUthanaClient, useUthanaQueryScope } from "../UthanaProvider";
 
 const MOTIONS_QUERY_KEY = ["uthana", "motions"] as const;
 const LOCOMOTION_STYLES_QUERY_KEY = ["uthana", "locomotion_styles"] as const;
@@ -15,8 +15,9 @@ const LOCOMOTION_STYLES_QUERY_KEY = ["uthana", "locomotion_styles"] as const;
 /** Submit a paid motion edit and poll its ID with useUthanaJob. */
 export function useUthanaCreateEditJob() {
   const client = useUthanaClient();
+  const scope = useUthanaMutationScope(client);
   return useMutation({
-    mutationKey: ["uthana", "edit", getUthanaClientScope(client)],
+    mutationKey: ["uthana", "edit", ...scope],
     retry: false,
     mutationFn: ({
       motion_id,

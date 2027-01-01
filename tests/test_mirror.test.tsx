@@ -201,51 +201,60 @@ it.each([-1, 0, 1])("counts only GraphQL data at the response limit plus %i", as
   else await expect(request).resolves.toEqual(data.mirror_motion.motion);
 });
 
-it("keeps offline pose and edit submissions on the original client after switching accounts", async () => {
-  const client = createUthanaClient("first");
-  const pose = vi.spyOn(client.itp, "create").mockResolvedValue({ id: "p", status: "READY" });
-  const edit = vi
-    .spyOn(client.motions, "createEditJob")
-    .mockResolvedValue({ id: "e", status: "READY" });
-  const cache = new QueryClient();
-  let account = "first";
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={cache}>
-      <UthanaProvider apiKey={account} queryClient={cache}>
-        {children}
-      </UthanaProvider>
-    </QueryClientProvider>
-  );
-  const { result, rerender } = renderHook(
-    () => ({ pose: useUthanaItp(), edit: useUthanaCreateEditJob() }),
-    { wrapper },
-  );
-  onlineManager.setOnline(false);
-  try {
-    await act(async () => {
-      result.current.pose.mutate({ file: new Blob(["photo"]) });
-      result.current.edit.mutate({ motion_id: "m", prompt: "wave" });
-      await vi.waitFor(() =>
-        expect(
-          cache
-            .getMutationCache()
-            .getAll()
-            .filter((m) => m.state.isPaused),
-        ).toHaveLength(2),
-      );
-    });
-    account = "second";
-    rerender();
-    await act(async () => {
-      onlineManager.setOnline(true);
-      await vi.waitFor(() => {
-        expect(pose).toHaveBeenCalledOnce();
-        expect(edit).toHaveBeenCalledOnce();
+it.each(["credentials", "queryScope"])(
+  "isolates offline pose and edit submissions after switching %s",
+  async (change) => {
+    const client = createUthanaClient("first");
+    const pose = vi.spyOn(client.itp, "create").mockResolvedValue({ id: "p", status: "READY" });
+    const edit = vi
+      .spyOn(client.motions, "createEditJob")
+      .mockResolvedValue({ id: "e", status: "READY" });
+    const cache = new QueryClient();
+    let account = "first";
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={cache}>
+        <UthanaProvider
+          apiKey={change === "credentials" ? account : "first"}
+          queryScope={change === "queryScope" ? account : undefined}
+          queryClient={cache}
+        >
+          {children}
+        </UthanaProvider>
+      </QueryClientProvider>
+    );
+    const { result, rerender } = renderHook(
+      () => ({ pose: useUthanaItp(), edit: useUthanaCreateEditJob() }),
+      { wrapper },
+    );
+    onlineManager.setOnline(false);
+    try {
+      await act(async () => {
+        result.current.pose.mutate({ file: new Blob(["photo"]) });
+        result.current.edit.mutate({ motion_id: "m", prompt: "wave" });
+        await vi.waitFor(() =>
+          expect(
+            cache
+              .getMutationCache()
+              .getAll()
+              .filter((m) => m.state.isPaused),
+          ).toHaveLength(2),
+        );
       });
-    });
-    expect(fetch).not.toHaveBeenCalled();
-  } finally {
-    onlineManager.setOnline(true);
-    cache.clear();
-  }
-});
+      account = "second";
+      rerender();
+      await act(async () => {
+        onlineManager.setOnline(true);
+        await vi.waitFor(() => {
+          expect(pose).toHaveBeenCalledOnce();
+          expect(edit).toHaveBeenCalledOnce();
+        });
+      });
+      expect(result.current.pose.isIdle).toBe(true);
+      expect(result.current.edit.isIdle).toBe(true);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+      cache.clear();
+    }
+  },
+);
