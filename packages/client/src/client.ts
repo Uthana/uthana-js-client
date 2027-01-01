@@ -328,17 +328,22 @@ export class UthanaClient {
         body: form,
         signal,
       });
-      const boundedResponse = this._boundUploadResponse(res);
+      const requireCompleteError = isPose && !res.ok && res.status < 500 && res.status !== 429;
+      const boundedResponse = this._boundUploadResponse(res, requireCompleteError);
       if (!res.ok) {
-        const message = await boundedResponse
-          .text()
-          .catch(() => "The upload error body could not be read.");
+        const message = await boundedResponse.text().catch(() => {
+          if (requireCompleteError)
+            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
+          return "The upload error body could not be read.";
+        });
         if (isPose && res.status < 500 && message.trimStart().startsWith("{")) {
           // The error body may be a bounded prefix. Only inspect complete JSON.
           let body: Record<string, unknown>;
           try {
             body = JSON.parse(message);
           } catch {
+            if (requireCompleteError)
+              throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
             throw new UthanaError(res.status, message, "http");
           }
           if ("errors" in body || "data" in body)
@@ -370,7 +375,7 @@ export class UthanaClient {
     return data as T;
   }
 
-  private _boundUploadResponse(response: Response): Response {
+  private _boundUploadResponse(response: Response, requireCompleteError: boolean): Response {
     const limit = this._maxMutationResponseBytes;
     if (limit == null || response.body == null) {
       return response;
@@ -381,7 +386,7 @@ export class UthanaClient {
         transform(chunk, controller) {
           const remaining = limit - bytesRead;
           if (chunk.byteLength > remaining) {
-            if (!response.ok) {
+            if (!response.ok && !requireCompleteError) {
               if (remaining > 0) {
                 controller.enqueue(chunk.subarray(0, remaining));
               }

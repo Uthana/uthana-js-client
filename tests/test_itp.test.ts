@@ -602,3 +602,13 @@ it("preserves HTTP 429 for a complete GraphQL rate limit response", async () => 
     statusCode: 429,
   });
 });
+
+it.each([1, 8, 32])("keeps HTTP 400 uncertain when cut at byte %i", async (limit) => {
+  const bounded = new UthanaClient("test", { maxMutationResponseBytes: limit });
+  const body = { data: { create_image_to_pose: { job: { id: "j1" } } } };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body, { status: 400 })));
+  await expect(bounded.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
+    kind: "uncertain",
+    statusCode: 400,
+  });
+});
