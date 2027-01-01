@@ -32,27 +32,36 @@ it("recognizes real Graffle-wrapped network failures without retrying a paid mut
   expect(request).toHaveBeenCalledTimes(1);
 });
 
-it.each([{ path: ["create_motion_edit_job"] }, { path: ["create_motion_edit_job", "job", "id"] }])(
-  "treats execution errors at $path as uncertain",
-  async ({ path }) => {
-    const request = vi.fn().mockResolvedValue(
-      Response.json({
-        data: null,
-        errors: [{ message: "Submission error" }, { message: "Unavailable", path }],
-      }),
-    );
-    vi.stubGlobal("fetch", request);
-    await expect(
-      new UthanaClient("test").motions.createEditJob("m1", "Wave"),
-    ).rejects.toMatchObject({
-      kind: "uncertain",
-    });
-    expect(request).toHaveBeenCalledTimes(1);
-  },
-);
+it.each([
+  { path: ["create_motion_edit_job"] },
+  { path: ["create_motion_edit_job", "job", "id"] },
+  { path: ["mirror_motion"] },
+  { path: ["mirror_motion", "motion", "id"] },
+  { path: ["create_text_to_motion", "motion", "id"] },
+])("treats execution errors at $path as uncertain", async ({ path }) => {
+  const request = vi.fn().mockResolvedValue(
+    Response.json({
+      data: null,
+      errors: [{ message: "Submission error" }, { message: "Unavailable", path }],
+    }),
+  );
+  vi.stubGlobal("fetch", request);
+  const client = new UthanaClient("test");
+  const submit =
+    path[0] === "mirror_motion"
+      ? client.motions.mirror("m1")
+      : path[0] === "create_text_to_motion"
+        ? client.ttm.create("Wave")
+        : client.motions.createEditJob("m1", "Wave");
+  await expect(submit).rejects.toMatchObject({
+    kind: "uncertain",
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+});
 
 it.each([
   { message: "Invalid variable" },
+  { message: "Invalid variable", path: ["create_motion_edit_job"], type: "InsufficientBalance" },
   {
     message: "Invalid variable",
     path: ["create_motion_edit_job"],

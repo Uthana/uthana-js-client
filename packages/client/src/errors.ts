@@ -48,7 +48,18 @@ export class UthanaError extends globalThis.Error {
   }
 }
 
-/** Fetch failures can be wrapped in Graffle pipeline errors. An edit resolver can fail after queuing its job. */
+// These mutations can save or queue a paid result before GraphQL resolves its fields.
+const paidFields = ["create_motion_edit_job", "mirror_motion", "create_text_to_motion"];
+const rejections = [
+  "LoginRequired",
+  "RoleRequired",
+  "UserAccessRequired",
+  "RegionRestricted",
+  "JobLimitExceeded",
+  "InsufficientBalance",
+];
+
+/** Graffle wraps both network failures and individual GraphQL errors. */
 export function isAmbiguousTransportError(error: unknown): boolean {
   const seen = new Set<unknown>();
   while (error instanceof Error && !seen.has(error)) {
@@ -59,8 +70,13 @@ export function isAmbiguousTransportError(error: unknown): boolean {
       error.errors.some((e) => {
         const context = e?.context;
         return (
-          context?.path?.[0] === "create_motion_edit_job" &&
-          !(context.path.length === 1 && context.type === "InvalidMotionEditPrompt")
+          paidFields.includes(context?.path?.[0]) &&
+          !(
+            context.path.length === 1 &&
+            (rejections.includes(context.type) ||
+              (context.path[0] === "create_motion_edit_job" &&
+                context.type === "InvalidMotionEditPrompt"))
+          )
         );
       })
     ) {
