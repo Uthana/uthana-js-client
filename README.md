@@ -206,6 +206,23 @@ function GenerateButton() {
 }
 ```
 
+## Edit a motion
+
+Use an existing motion ID and a prompt of up to 2,000 characters. Include `character_id` in the options when the character’s proportions matter. Each saved edit creates a separate motion and incurs the [edit price](https://uthana.com/docs/api/capabilities/edit-motion), including saves with warnings.
+
+```ts
+const job = await client.motions.createEditJob(
+  motionId,
+  "Raise the waving hand above the head. Keep the timing and foot placement.",
+);
+if (!job.id) throw new Error("Check recent jobs before retrying");
+const finished = await client.jobs.wait(job.id, { timeoutMs: 900_000 });
+const edit = finished.result?.result as { id: string; warning?: string };
+console.log(edit.id, edit.warning);
+```
+
+If a response is lost, [check the job before submitting again](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses). Each saved edit is billed separately. In React, call `const editJob = useUthanaCreateEditJob()` at the top of your component. In the submit handler, call `editJob.mutate({ motion_id, prompt })`.
+
 ## Text to motion 3.0 async job (ttm.createJob)
 
 `text-to-motion-3.0` runs as an async job and returns a `Job` to poll — the same pattern as video-to-motion. Available to any account on the [pay-as-you-go plan](https://uthana.com/docs/api/pricing).

@@ -16,6 +16,7 @@ export { useUthanaIsMotionDownloadAllowed, useUthanaMotionDownloads } from "./mo
 export {
   useUthanaBakeWithChanges,
   useUthanaCreateLocomotion,
+  useUthanaCreateEditJob,
   useUthanaCreateLoopedMotion,
   useUthanaCreateStitchedMotion,
   useUthanaLocomotionStyles,

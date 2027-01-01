@@ -83,6 +83,10 @@ export interface MotionDownloadRecord {
   motion?: Motion | null;
 }
 
+export interface MotionEditOptions {
+  character_id?: string | null;
+}
+
 /** Job object from jobs.get, jobs.list, or vtm.create. Poll until status is FINISHED or FAILED. */
 export interface Job {
   id?: string;

@@ -29,6 +29,7 @@ export type {
   AssetPageOptions,
   CharacterPage,
   MotionPage,
+  MotionEditOptions,
   MotionPageOptions,
   Character,
   CharacterPreviewResult,

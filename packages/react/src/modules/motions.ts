@@ -1,4 +1,4 @@
-import type { ShareLink, ModifyMotionParams } from "@uthana/client";
+import type { MotionEditOptions, ShareLink, ModifyMotionParams } from "@uthana/client";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import type { MotionRatingValue, Motion, MotionPage, MotionPageOptions } from "@uthana/client";
 /**
@@ -10,6 +10,20 @@ import { useUthanaClient, useUthanaQueryScope } from "../UthanaProvider";
 
 const MOTIONS_QUERY_KEY = ["uthana", "motions"] as const;
 const LOCOMOTION_STYLES_QUERY_KEY = ["uthana", "locomotion_styles"] as const;
+
+/** Submit a paid motion edit and poll its ID with useUthanaJob. */
+export function useUthanaCreateEditJob() {
+  const client = useUthanaClient();
+  return useMutation({
+    retry: false,
+    mutationFn: ({
+      motion_id,
+      prompt,
+      ...options
+    }: MotionEditOptions & { motion_id: string; prompt: string }) =>
+      client.motions.createEditJob(motion_id, prompt, options),
+  });
+}
 
 /** Hook to list motions. */
 export function useUthanaMotions() {

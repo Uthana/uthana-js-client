@@ -14,6 +14,7 @@ export {
   useUthanaCharactersPaged,
   useUthanaCreateCharacter,
   useUthanaCreateLocomotion,
+  useUthanaCreateEditJob,
   useUthanaCreateLoopedMotion,
   useUthanaCreateStitchedMotion,
   useUthanaCreateTtmJob,

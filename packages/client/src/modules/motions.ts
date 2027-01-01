@@ -5,6 +5,7 @@
 import type { UthanaClient } from "../client";
 import { UthanaError } from "../errors";
 import {
+  CREATE_MOTION_EDIT_JOB,
   CREATE_SHARE_LINK,
   CREATE_ENHANCED_STITCHED_MOTION,
   STITCH,
@@ -33,6 +34,8 @@ import {
 import type {
   CreateLocomotionOptions,
   DownloadAllowed,
+  Job,
+  MotionEditOptions,
   Motion,
   MotionPage,
   MotionPageOptions,
@@ -93,6 +96,41 @@ export class MotionsModule extends BaseModule {
   /** Motion-viewer catalog with tags and owning organization IDs. */
   async catalog(): Promise<MotionCatalog> {
     return this._client._graphql<MotionCatalog>(MOTION_CATALOG);
+  }
+
+  /** Submit a paid edit as a new motion. Poll the returned job with jobs.wait(). */
+  async createEditJob(
+    motionId: string,
+    prompt: string,
+    options: MotionEditOptions = {},
+  ): Promise<Job> {
+    if (
+      typeof prompt !== "string" ||
+      !prompt.trim() ||
+      [...prompt.trim()].length > 2000 ||
+      prompt.includes("\0")
+    ) {
+      throw new Error("Enter an edit of 1 to 2000 characters without NUL");
+    }
+    const submission = await this._client._graphql<{ job: Job }>(
+      CREATE_MOTION_EDIT_JOB,
+      {
+        motion_id: motionId,
+        prompt: prompt.trim(),
+        character_id: options.character_id ?? null,
+      },
+      { path: "create_motion_edit_job" },
+    );
+    const job = submission?.job;
+    if (
+      typeof job?.id !== "string" ||
+      !job.id.trim() ||
+      typeof job.status !== "string" ||
+      !job.status.trim()
+    ) {
+      throw new UthanaError(502, "Edit submission could not be confirmed", "uncertain");
+    }
+    return job;
   }
 
   /** Create a trimmed motion from normalized start/end fractions (no looping). */
