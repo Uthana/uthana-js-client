@@ -256,9 +256,9 @@ console.log(edit.id);
 if ("warning" in edit && typeof edit.warning === "string") console.warn(edit.warning);
 ```
 
-The 15-minute limit only stops the client from waiting. To resume after a timeout or restart, pass the saved ID to `client.jobs.wait(jobId)`.
+The 15-minute limit only stops the client from waiting. To resume after a timeout or restart, pass the saved ID to `await client.jobs.wait(jobId)`.
 
-If you lost the ID or never got a response, use `client.jobs.list("MotionEdit")` to find recent edits. Compare submission times, then inspect a candidate with `client.jobs.get(jobId)`. A missing entry doesn’t prove the request failed. Submitting again can lead to a second charge.
+If you lost the ID or never got a response, use `await client.jobs.list("MotionEdit")` to find recent edits. Compare submission times, then inspect a candidate with `await client.jobs.get(jobId)`. A missing entry doesn’t prove the request failed. Submitting again can lead to a second charge.
 
 See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses).
 
@@ -420,11 +420,11 @@ const finished = await client.jobs.wait(job.id);
 console.log(finished.result?.result);
 ```
 
-Use the returned `id` and `character_id` to download the pose. If you lose the submission response, check `client.jobs.list("ImageToPose")`. Reuse `requestId` only with identical inputs. If the job reports “No person detected,” choose a clearer image and a new request ID.
+Use the returned `id` and `character_id` to download the pose. If you lose the submission response, check `await client.jobs.list("ImageToPose")`. Reuse `requestId` only with identical inputs. If the job reports “No person detected,” choose a clearer image and a new request ID.
 
 In a browser, pass a selected `File` to `client.itp.create(file, { request_id: requestId })`. In React, import `useUthanaItp` from `@uthana/react` and call `const pose = useUthanaItp()` under `UthanaProvider`. In the submit handler, call `pose.mutate({ file, motion_name: "Wave", request_id: requestId })`. Both accept an optional `character_id`.
 
-Before upload, the SDK checks the file type, size, dimensions and file structure. The server decodes the pixels and checks for a person. A corrupt image can pass the local checks and still fail on the server. An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still.
+Before upload, the SDK checks the file type, size, dimensions and file structure. The server decodes the pixels and checks for a person. A corrupt image can pass the local checks and still fail on the server. An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still. The SDK applies the 20-megapixel limit to the primary image only.
 
 See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses).
 
@@ -675,7 +675,7 @@ const mirrored = await client.motions.mirror(motionId, { name: "Left-handed swin
 console.log(mirrored.id);
 ```
 
-Use the returned motion ID to preview the copy. If you omit `name`, Uthana adds `(mirrored)` to the source name. If the response is lost, check `client.motions.list()` before paying for another copy. In React, use `useUthanaMirrorMotion`.
+Use the returned motion ID to preview the copy. If you omit `name`, Uthana adds `(mirrored)` to the source name. If the response is lost, check `await client.motions.list()` before paying for another copy. In React, use `useUthanaMirrorMotion`.
 
 See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
