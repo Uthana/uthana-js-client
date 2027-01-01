@@ -589,3 +589,16 @@ it("preserves a rate limit when the bounded response ends inside JSON", async ()
     apiMessage: '{"errors',
   });
 });
+
+it("preserves HTTP 429 for a complete GraphQL rate limit response", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(Response.json({ errors: [{ message: "slow down" }] }, { status: 429 })),
+  );
+  await expect(client.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
+    kind: "http",
+    statusCode: 429,
+  });
+});

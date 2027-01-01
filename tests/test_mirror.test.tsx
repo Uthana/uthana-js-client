@@ -109,3 +109,17 @@ describe("useUthanaMirrorMotion", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+it("does not confirm a mirror from data on HTTP 400", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ data: { mirror_motion: { motion: { id: "m2" } } } }, { status: 400 }),
+      ),
+  );
+  await expect(new UthanaClient("test").motions.mirror("m1")).rejects.toMatchObject({
+    kind: "uncertain",
+  });
+});

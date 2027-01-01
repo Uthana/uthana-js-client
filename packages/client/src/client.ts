@@ -38,9 +38,19 @@ const envelopeOptions = {
   output: { envelope: { enabled: true, errors: { execution: true, other: false } } },
 } as const;
 
-function checkMutationResponse(json: Record<string, unknown>, mutationField?: string): void {
-  if (json.response instanceof Response && json.response.status >= 500) {
-    throw new UthanaError(json.response.status, INVALID_MUTATION_RESPONSE, "uncertain");
+function checkMutationResponse(
+  json: Record<string, unknown>,
+  mutationField?: string,
+  status = 200,
+): void {
+  const failed = status < 200 || status >= 300;
+  const hasMutationData =
+    mutationField &&
+    json.data !== null &&
+    typeof json.data === "object" &&
+    (json.data as Record<string, unknown>)[mutationField] != null;
+  if (status >= 500 || (failed && hasMutationData)) {
+    throw new UthanaError(status, INVALID_MUTATION_RESPONSE, "uncertain");
   }
   if (json.errors !== undefined) {
     const errors = json.errors;
@@ -60,10 +70,6 @@ function checkMutationResponse(json: Record<string, unknown>, mutationField?: st
     }
     if (mutationField) {
       const hasExecutionData = "data" in json;
-      const hasMutationData =
-        json.data !== null &&
-        typeof json.data === "object" &&
-        (json.data as Record<string, unknown>)[mutationField] != null;
       const hasUnconfirmedExecutionError = errors.some(
         (error: { path?: unknown; type?: unknown }) => {
           const isRejection =
@@ -88,12 +94,14 @@ function checkMutationResponse(json: Record<string, unknown>, mutationField?: st
       type?: string;
       details?: Record<string, unknown>;
     };
+    if (failed && status !== 400) throw new UthanaError(status, first.message, "http", first);
     throw new UthanaError(400, first.message, "graphql", first);
   }
 
   if (
-    mutationField &&
-    (json.data === null || typeof json.data !== "object" || Array.isArray(json.data))
+    failed ||
+    (mutationField &&
+      (json.data === null || typeof json.data !== "object" || Array.isArray(json.data)))
   ) {
     throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
   }
@@ -258,7 +266,8 @@ export class UthanaClient {
         isMutating ? "uncertain" : "response_too_large",
       );
     }
-    if (inspectResult) checkMutationResponse(result, field);
+    if (inspectResult)
+      checkMutationResponse(result, field, (result.response as Response | undefined)?.status);
     const data = (result?.data ?? result) as Record<string, unknown>;
 
     if (options?.path) {
@@ -327,16 +336,8 @@ export class UthanaClient {
           } catch {
             throw new UthanaError(res.status, message, "http");
           }
-          const data = body.data;
-          if (
-            data &&
-            typeof data === "object" &&
-            "create_image_to_pose" in data &&
-            data.create_image_to_pose != null
-          ) {
-            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
-          }
-          if ("errors" in body) checkMutationResponse(body, "create_image_to_pose");
+          if ("errors" in body || "data" in body)
+            checkMutationResponse(body, "create_image_to_pose", res.status);
         }
         throw new UthanaError(res.status, message, "http");
       }
