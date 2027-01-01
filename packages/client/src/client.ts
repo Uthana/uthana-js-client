@@ -44,6 +44,13 @@ function checkMutationResponse(
   status = 200,
 ): void {
   const failed = status < 200 || status >= 300;
+  if (
+    mutationField &&
+    json.data != null &&
+    (typeof json.data !== "object" || Array.isArray(json.data))
+  ) {
+    throw new UthanaError(failed ? status : 502, INVALID_MUTATION_RESPONSE, "uncertain");
+  }
   const hasMutationData =
     mutationField &&
     json.data !== null &&
@@ -98,11 +105,7 @@ function checkMutationResponse(
     throw new UthanaError(400, first.message, "graphql", first);
   }
 
-  if (
-    failed ||
-    (mutationField &&
-      (json.data === null || typeof json.data !== "object" || Array.isArray(json.data)))
-  ) {
+  if (failed || (mutationField && json.data == null)) {
     throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
   }
 }
@@ -332,9 +335,8 @@ export class UthanaClient {
       const boundedResponse = this._boundUploadResponse(res, requireCompleteError);
       if (!res.ok) {
         const message = await boundedResponse.text().catch(() => {
-          if (requireCompleteError)
-            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
-          return "The upload error body could not be read.";
+          if (isPose && res.status === 429) return "The upload error body could not be read.";
+          throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
         });
         if (isPose && res.status < 500 && message.trimStart().startsWith("{")) {
           // The error body may be a bounded prefix. Only inspect complete JSON.

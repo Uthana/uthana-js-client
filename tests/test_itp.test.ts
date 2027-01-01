@@ -612,3 +612,32 @@ it.each([1, 8, 32])("keeps HTTP 400 uncertain when cut at byte %i", async (limit
     statusCode: 400,
   });
 });
+
+it("keeps a lost video upload response uncertain after HTTP headers arrive", async () => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.error(new TypeError("Connection dropped"));
+    },
+  });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 504 })));
+  await expect(
+    client._graphqlUpload(
+      "mutation { create_video_to_motion { job { id } } }",
+      {},
+      "file",
+      new Blob(["clip"]),
+      { path: "create_video_to_motion.job" },
+    ),
+  ).rejects.toMatchObject({ kind: "uncertain", statusCode: 504 });
+});
+
+it.each([[], false, "invalid"].map((data) => ({ data })))(
+  "keeps malformed pose data uncertain despite a rejection",
+  async ({ data }) => {
+    const errors = [{ message: "bad", type: "PoseImageError", path: ["create_image_to_pose"] }];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data, errors })));
+    await expect(client.itp.createFromBytes("pose.jpg", imageBytes("jpeg"))).rejects.toMatchObject({
+      kind: "uncertain",
+    });
+  },
+);
