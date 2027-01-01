@@ -204,6 +204,7 @@ function hasWebpAnimation(data: DataView): boolean {
   while (offset + 8 <= end) {
     const type = data.getUint32(offset);
     const length = data.getUint32(offset + 4, true);
+    if (type === 0x414e494d || type === 0x414e4d46) return true; // ANIM or ANMF
     if ((type === 0x56503820 && length > 10) || (type === 0x5650384c && length > 5)) {
       hasImageChunk = true; // VP8 or VP8L pixel data
     }

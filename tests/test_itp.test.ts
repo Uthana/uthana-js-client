@@ -651,3 +651,16 @@ it.each(["Request timeout", '{"errors":[{"message":"Request timeout"}]}'])(
     expect(request).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each(["ANIM", "ANMF"])("rejects a WebP with an unflagged %s chunk", async (chunk) => {
+  const bytes = Buffer.concat([imageBytes("webp"), Buffer.from(chunk), Buffer.alloc(4)]);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  vi.stubGlobal("fetch", vi.fn());
+  await expect(
+    client.itp.createFromBytes("pose.webp", new Uint8Array(bytes)),
+  ).rejects.toMatchObject({
+    kind: "client",
+    message: expect.stringContaining("Export one frame"),
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
