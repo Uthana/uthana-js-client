@@ -63,7 +63,7 @@ export class TtmModule extends BaseModule {
    * Submit an async text-to-motion job (TTM 3.0). Returns a Job to poll via jobs.wait().
    * `fast: true` uses the faster TTM 3.0 variant.
    * `fast: false` / omit uses standard TTM 3.0.
-   * Available to any account on the pay-as-you-go plan. See https://uthana.com/docs/api/pricing.
+   * Available to any account on the pay-as-you-go plan. See https://uthana.com/pricing.
    */
   async createJob(
     prompt: string,

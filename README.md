@@ -222,7 +222,7 @@ function GenerateButton() {
 
 To raise a character’s hand without changing the rest of a wave, tell Uthana what to change and what to keep. Pass the source motion’s ID and a prompt of up to 2,000 characters. Include `character_id` if the character’s proportions affect the edit.
 
-Uthana keeps the original and [charges for each saved edit](https://uthana.com/docs/api/capabilities/edit-motion), even if it comes with a warning. Record the printed job ID so you can resume after a restart. In an app, save `job.id` alongside the source motion ID in your database before polling.
+Uthana keeps the original and charges for each saved edit, even if it comes with a warning. Record the printed job ID so you can resume after a restart. In an app, save `job.id` alongside the source motion ID in your database before polling.
 
 ```ts
 import { UthanaError } from "@uthana/client";
@@ -264,9 +264,11 @@ See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfal
 
 In React, import `useUthanaCreateEditJob` from `@uthana/react`. Call `const editJob = useUthanaCreateEditJob()` in your component, then `editJob.mutate({ motion_id: motionId, prompt })` in the submit handler. Use `editJob.data?.id` to poll the job.
 
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
+
 ## Text to motion 3.0 async job (ttm.createJob)
 
-`text-to-motion-3.0` runs as an async job and returns a `Job` to poll — the same pattern as video-to-motion. Available to any account on the [pay-as-you-go plan](https://uthana.com/docs/api/pricing).
+`text-to-motion-3.0` runs as an async job and returns a `Job` to poll — the same pattern as video-to-motion. Available to any account on the [pay-as-you-go plan](https://uthana.com/pricing).
 
 ```ts
 // Submit the job
@@ -400,7 +402,11 @@ function UploadVideo() {
 
 ## Image to pose (itp)
 
-Submit one still PNG, JPEG, or WebP with a clearly visible person (up to 20 MiB and 20 megapixels). A successful pose costs $0.025. The returned job ID works with `client.jobs.get` and `client.jobs.wait`.
+Image-to-Pose turns a photo of a person into a 3D pose you can apply to a character. Uthana estimates the position of the body and hands and saves it as a single frame in your motion library. For example, you can use a photo of someone waving to set your character’s starting pose.
+
+Choose a PNG, JPEG or WebP still up to 20 MiB and 20 megapixels. For best results, keep one person’s whole body and hands visible. Uthana charges only for a successfully saved pose.
+
+The submission returns a job ID. Poll the job for the saved motion ID.
 
 ```ts
 // Node.js
@@ -421,6 +427,8 @@ In a browser, pass a selected `File` to `client.itp.create(file, { request_id: r
 The SDK checks the file type, size, dimensions and image data before upload. Uthana decodes the image and checks for a person. An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still.
 
 See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses).
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
 ## Characters
 
@@ -669,6 +677,8 @@ console.log(mirrored.id);
 
 Use the returned motion ID to preview the copy. If you omit `name`, Uthana adds `(mirrored)` to the source name. If the response is lost, check `client.motions.list()` before paying for another copy. In React, use `useUthanaMirrorMotion`.
 
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
+
 ## Stitch motions
 
 ### Simple join
@@ -713,6 +723,8 @@ console.log(positioned.motion.id, positioned.resolved_steps);
 Choose ranges that fit your source motions and leave the required transition context. Frame indices use each source’s native FPS; do not mix frames and seconds within one range. Inspect `resolved_steps` and review playback before accepting the result.
 
 See [stitching](docs/stitching.md) for native frame/second ranges, relative placement, and recovery. The existing `createStitchedMotion(characterId, prefix, suffix)` method remains available for legacy callers supplying sampled poses.
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
 ## Motion downloads
 

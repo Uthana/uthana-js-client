@@ -47,6 +47,8 @@ Omit unspecified fields rather than supplying null. Transition fields on the fin
 
 The result contains `motion` and two flat `resolved_steps`. Both steps report `motion_id`, `trim_start_frame`, `trim_end_frame`, `trim_start_seconds`, and `trim_end_seconds`. The first also reports the rounded `transition_duration_seconds`. Explicit placement returns all three normalized placement fields on the first step; automatic continuation omits them. Raw poses and model parameters remain internal.
 
-Stitching is synchronous and billed at $0.01 per second of output motion. Allow at least 420 seconds in an MCP host, inspect resolved trims, and review playback before accepting the animation. Never automatically retry an uncertain paid operation. MCP calls additionally require a durable `request_id`; use `get_request_status` to recover results before resubmitting. Historical receipts remain readable.
+Stitching is synchronous and billed per second of output motion. Allow at least 420 seconds in an MCP host, inspect resolved trims, and review playback before accepting the animation. Never automatically retry an uncertain paid operation. MCP calls additionally require a durable `request_id`; use `get_request_status` to recover results before resubmitting. Historical receipts remain readable.
 
 Existing sampled-pose stitching methods and looping remain available separately.
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.

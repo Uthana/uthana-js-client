@@ -23,6 +23,7 @@ function defaultMotionName(filename: string): string {
   return name;
 }
 
+/** Turn a photo into a single frame of 3D body and hand motion for a character. */
 export class ItpModule extends BaseModule {
   /** Submit a browser File or Blob. Poll the returned ID with jobs.wait(). */
   async create(file: Blob, options?: ImageToPoseOptions): Promise<ImageToPoseResult> {
