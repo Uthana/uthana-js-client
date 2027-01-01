@@ -68,7 +68,14 @@ it.each([
     type: "InvalidMotionEditPrompt",
   },
 ])("preserves definitive edit validation errors", async (error) => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ errors: [error] })));
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ ...("path" in error ? { data: null } : {}), errors: [error] }),
+      ),
+  );
   await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
     kind: "graphql",
     apiMessage: "Invalid variable",
@@ -104,5 +111,17 @@ it("treats a gateway error with a GraphQL body as unconfirmed", async () => {
   await expect(new UthanaClient("test").motions.mirror("m1")).rejects.toMatchObject({
     kind: "uncertain",
     statusCode: 502,
+  });
+});
+
+it("keeps an edit execution error uncertain when the result is absent", async () => {
+  const error = {
+    message: "Denied",
+    path: ["create_motion_edit_job"],
+    type: "InsufficientBalance",
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ errors: [error] })));
+  await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
+    kind: "uncertain",
   });
 });
