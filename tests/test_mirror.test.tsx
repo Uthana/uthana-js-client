@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+
+/**
+ * (c) Copyright 2026 Uthana, Inc. All Rights Reserved
+ */
+
+import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react";
+import { UthanaClient } from "@uthana/client";
+import { createUthanaClient, UthanaProvider, useUthanaMirrorMotion } from "@uthana/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MIRROR_MOTION } from "../packages/client/src/graphql";
+
+// Mirroring is charged, so no test in this file may reach the network.
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network access is blocked")));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function mockResponse(client: UthanaClient, motion: unknown) {
+  return vi.spyOn(client, "_graphql").mockResolvedValue(motion);
+}
+
+describe("motions.mirror", () => {
+  it.each([
+    [undefined, null],
+    ["Left-handed swing", "Left-handed swing"],
+  ])("sends the source and optional name %j", async (name, sentName) => {
+    const client = new UthanaClient("test");
+    const graphql = mockResponse(client, { id: "mirrored1", name: "Copy" });
+    expect((await client.motions.mirror("motion1", { name })).id).toBe("mirrored1");
+    expect(graphql).toHaveBeenCalledTimes(1);
+    expect(graphql).toHaveBeenCalledWith(
+      MIRROR_MOTION,
+      { motion_id: "motion1", motion_name: sentName },
+      { path: "mirror_motion.motion", timeoutSeconds: 360 },
+    );
+  });
+
+  it.each([
+    ["", undefined],
+    ["  ", undefined],
+    ["motion1", ""],
+  ])("rejects invalid input %j %j before sending", async (motionId, name) => {
+    const client = new UthanaClient("test");
+    const graphql = mockResponse(client, { id: "mirrored1" });
+    await expect(client.motions.mirror(motionId, { name })).rejects.toThrow(/non-empty string/);
+    expect(graphql).not.toHaveBeenCalled();
+  });
+
+  it.each([null, {}, { id: " " }])("keeps a missing motion ID uncertain %j", async (motion) => {
+    const client = new UthanaClient("test");
+    const graphql = mockResponse(client, motion);
+    await expect(client.motions.mirror("motion1")).rejects.toMatchObject({ kind: "uncertain" });
+    expect(graphql).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useUthanaMirrorMotion", () => {
+  function setup() {
+    // The provider reuses this singleton because the API key and options match.
+    const client = createUthanaClient("test");
+    // A retrying app default must not repeat a charged operation.
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: 2, retryDelay: 1 } },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <UthanaProvider apiKey="test" queryClient={queryClient}>
+          {children}
+        </UthanaProvider>
+      </QueryClientProvider>
+    );
+    return { client, queryClient, wrapper };
+  }
+
+  it("mirrors and refreshes the motion list", async () => {
+    const { client, queryClient, wrapper } = setup();
+    const mirror = vi.spyOn(client.motions, "mirror").mockResolvedValue({ id: "mirrored1" });
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useUthanaMirrorMotion(), { wrapper });
+    await act(() => result.current.mutateAsync({ motionId: "motion1", name: "Copy" }));
+    expect(mirror).toHaveBeenCalledWith("motion1", { name: "Copy", timeoutSeconds: undefined });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["uthana", "motions"] });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("never retries a failed charged request", async () => {
+    const { client, wrapper } = setup();
+    const mirror = vi.spyOn(client.motions, "mirror").mockRejectedValue(new Error("failed"));
+    const { result } = renderHook(() => useUthanaMirrorMotion(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync({ motionId: "motion1" })).rejects.toThrow("failed");
+    });
+    expect(mirror).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

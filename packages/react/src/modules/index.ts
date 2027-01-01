@@ -21,6 +21,7 @@ export {
   useUthanaCreateLoopedMotion,
   useUthanaCreateStitchedMotion,
   useUthanaLocomotionStyles,
+  useUthanaMirrorMotion,
   useUthanaMotion,
   useUthanaMotionCatalog,
   useUthanaMotionPreview,
