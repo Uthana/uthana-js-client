@@ -48,7 +48,7 @@ export class UthanaError extends globalThis.Error {
   }
 }
 
-/** Fetch failures can be wrapped in Graffle pipeline errors. Nested response fields resolve after the mutation runs. */
+/** Fetch failures can be wrapped in Graffle pipeline errors. An edit resolver can fail after queuing its job. */
 export function isAmbiguousTransportError(error: unknown): boolean {
   const seen = new Set<unknown>();
   while (error instanceof Error && !seen.has(error)) {
@@ -56,7 +56,13 @@ export function isAmbiguousTransportError(error: unknown): boolean {
     if (
       "errors" in error &&
       Array.isArray(error.errors) &&
-      error.errors.some((e) => Array.isArray(e?.context?.path) && e.context.path.length > 1)
+      error.errors.some((e) => {
+        const context = e?.context;
+        return (
+          context?.path?.[0] === "create_motion_edit_job" &&
+          !(context.path.length === 1 && context.type === "InvalidMotionEditPrompt")
+        );
+      })
     ) {
       return true;
     }
