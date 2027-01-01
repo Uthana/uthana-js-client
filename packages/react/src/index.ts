@@ -20,6 +20,7 @@ export {
   useUthanaCreateTtmJob,
   useUthanaDeleteCharacter,
   useUthanaIsMotionDownloadAllowed,
+  useUthanaItp,
   useUthanaJob,
   useUthanaJobs,
   useUthanaLocomotionStyles,

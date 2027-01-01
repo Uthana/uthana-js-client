@@ -3,7 +3,13 @@ import typescript from "@rollup/plugin-typescript";
 import dts from "rollup-plugin-dts";
 import { defineConfig } from "rollup";
 
-const external = ["graffle", "graffle/extensions/upload", "graffle/extensions/throws", "graphql"];
+const external = [
+  "graffle",
+  "graffle/extensions/upload",
+  "graffle/extensions/throws",
+  "graphql",
+  "saxes",
+];
 
 export default defineConfig([
   {
