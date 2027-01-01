@@ -340,6 +340,18 @@ export class UthanaClient {
           throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
         });
         if (requireCompleteError) {
+          if (res.status === 408) {
+            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
+          }
+          const mediaType = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+          // Gateways can reject an upload before GraphQL runs. Some GraphQL
+          // servers omit the media type, so still inspect JSON-shaped bodies.
+          const jsonResponse =
+            mediaType === "application/json" ||
+            mediaType?.endsWith("+json") ||
+            message.trimStart().startsWith("{") ||
+            message.trimStart().startsWith("[");
+          if (!jsonResponse) throw new UthanaError(res.status, message, "http");
           let body: unknown;
           try {
             body = JSON.parse(message);

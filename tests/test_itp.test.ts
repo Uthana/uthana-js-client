@@ -681,3 +681,17 @@ it.each(["", "[]", "null", "false", "{}", "invalid"])(
     expect(send).toHaveBeenCalledOnce();
   },
 );
+
+it.each([
+  [401, ""],
+  [413, "Upload too large"],
+  [429, "Slow down"],
+] as const)("preserves a complete gateway rejection (HTTP %i)", async (status, message) => {
+  const send = vi.fn().mockResolvedValue(new Response(message, { status }));
+  vi.stubGlobal("fetch", send);
+  await expect(client.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
+    kind: "http",
+    statusCode: status,
+  });
+  expect(send).toHaveBeenCalledOnce();
+});
