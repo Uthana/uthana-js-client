@@ -339,18 +339,21 @@ export class UthanaClient {
           if (error instanceof UthanaError && error.kind === "uncertain") throw error;
           throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
         });
-        if (isPose && res.status === 408) {
-          throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
-        }
-        if (requireCompleteError && message.trimStart().startsWith("{")) {
-          let body: Record<string, unknown>;
+        if (requireCompleteError) {
+          let body: unknown;
           try {
             body = JSON.parse(message);
           } catch {
             throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
           }
-          if ("errors" in body || "data" in body)
-            checkMutationResponse(body, "create_image_to_pose", res.status);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
+          }
+          checkMutationResponse(
+            body as Record<string, unknown>,
+            "create_image_to_pose",
+            res.status,
+          );
         }
         throw new UthanaError(res.status, message, "http");
       }

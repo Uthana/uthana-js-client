@@ -664,3 +664,20 @@ it.each(["ANIM", "ANMF"])("rejects a WebP with an unflagged %s chunk", async (ch
   });
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it.each(["", "[]", "null", "false", "{}", "invalid"])(
+  "keeps a malformed GraphQL pose denial uncertain (%j)",
+  async (body) => {
+    const response = new Response(body, {
+      status: 400,
+      headers: { "Content-Type": "application/graphql-response+json" },
+    });
+    const send = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal("fetch", send);
+    await expect(client.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
+      kind: "uncertain",
+      statusCode: 400,
+    });
+    expect(send).toHaveBeenCalledOnce();
+  },
+);
