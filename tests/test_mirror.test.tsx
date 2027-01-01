@@ -12,6 +12,7 @@ import {
   createUthanaClient,
   UthanaProvider,
   useUthanaMirrorMotion,
+  useUthanaMotions,
   useUthanaItp,
   useUthanaCreateEditJob,
 } from "@uthana/react";
@@ -110,6 +111,28 @@ describe("useUthanaMirrorMotion", () => {
       expect(queryClient.getQueryState([...key, "paged", {}])?.isInvalidated).toBe(key === mine);
     }
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("refetches even when the first list is still loading at mirror completion", async () => {
+    const { client, wrapper } = setup();
+    let finish!: (rows: never[]) => void;
+    const initial = new Promise<never[]>((resolve) => {
+      finish = resolve;
+    });
+    const list = vi
+      .spyOn(client.motions, "list")
+      .mockReturnValueOnce(initial)
+      .mockResolvedValue([]);
+    vi.spyOn(client.motions, "mirror").mockResolvedValue({ id: "mirrored1" });
+    const { result } = renderHook(
+      () => ({ list: useUthanaMotions(), mirror: useUthanaMirrorMotion() }),
+      { wrapper },
+    );
+    expect(list).toHaveBeenCalledOnce();
+    await act(() => result.current.mirror.mutateAsync({ motionId: "m1" }));
+    expect(list).toHaveBeenCalledTimes(2);
+    await act(async () => finish([]));
+    await vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true));
   });
 
   it("keeps a pending mirror tied to the submitting account", async () => {

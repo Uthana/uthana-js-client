@@ -136,8 +136,11 @@ export function useUthanaMirrorMotion() {
         timeoutSeconds: params.timeoutSeconds,
       }),
     retry: false,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [...MOTIONS_QUERY_KEY, scope] });
+    onSuccess: async () => {
+      const queryKey = [...MOTIONS_QUERY_KEY, scope];
+      // Invalidation alone reuses an initial fetch that predates the copy.
+      await queryClient.cancelQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
 }
