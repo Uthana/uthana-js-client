@@ -80,6 +80,7 @@ function checkMutationResponse(
       const hasUnconfirmedExecutionError = errors.some(
         (error: { path?: unknown; type?: unknown }) => {
           const isRejection =
+            hasExecutionData &&
             !hasMutationData &&
             Array.isArray(error.path) &&
             error.path[0] === mutationField &&
@@ -334,7 +335,8 @@ export class UthanaClient {
       const requireCompleteError = isPose && !res.ok && res.status < 500 && res.status !== 429;
       const boundedResponse = this._boundUploadResponse(res, requireCompleteError);
       if (!res.ok) {
-        const message = await boundedResponse.text().catch(() => {
+        const message = await boundedResponse.text().catch((error: unknown) => {
+          if (error instanceof UthanaError && error.kind === "uncertain") throw error;
           if (isPose && res.status === 429) return "The upload error body could not be read.";
           throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
         });
@@ -396,7 +398,7 @@ export class UthanaClient {
               return;
             }
             throw new UthanaError(
-              502,
+              response.ok ? 502 : response.status,
               "Mutation response exceeded maxMutationResponseBytes; the operation may have succeeded. Inspect existing work before resubmitting.",
               "uncertain",
             );

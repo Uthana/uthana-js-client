@@ -6,6 +6,7 @@ import type { MotionRatingValue, Motion, MotionPage, MotionPageOptions } from "@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getUthanaClientScope } from "../client";
 import { useUthanaClient, useUthanaQueryScope } from "../UthanaProvider";
 
 const MOTIONS_QUERY_KEY = ["uthana", "motions"] as const;
@@ -15,6 +16,7 @@ const LOCOMOTION_STYLES_QUERY_KEY = ["uthana", "locomotion_styles"] as const;
 export function useUthanaCreateEditJob() {
   const client = useUthanaClient();
   return useMutation({
+    mutationKey: ["uthana", "edit", getUthanaClientScope(client)],
     retry: false,
     mutationFn: ({
       motion_id,
@@ -127,7 +129,7 @@ export function useUthanaMirrorMotion() {
   const scope = useUthanaQueryScope(client);
   const queryClient = useQueryClient();
   return useMutation({
-    mutationKey: [...MOTIONS_QUERY_KEY, scope, "mirror"],
+    mutationKey: [...MOTIONS_QUERY_KEY, scope, "mirror", getUthanaClientScope(client)],
     mutationFn: (params: { motionId: string; name?: string; timeoutSeconds?: number }) =>
       client.motions.mirror(params.motionId, {
         name: params.name,

@@ -564,6 +564,13 @@ it.each([
   },
   {
     body: { errors: [{ message: "bad", path: ["create_image_to_pose"], type: "PoseImageError" }] },
+    kind: "uncertain",
+  },
+  {
+    body: {
+      data: null,
+      errors: [{ message: "bad", path: ["create_image_to_pose"], type: "PoseImageError" }],
+    },
     kind: "graphql",
   },
 ])("checks pose execution before classifying an HTTP 400 as $kind", async ({ body, kind }) => {
@@ -610,6 +617,7 @@ it.each([1, 8, 32])("keeps HTTP 400 uncertain when cut at byte %i", async (limit
   await expect(bounded.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
     kind: "uncertain",
     statusCode: 400,
+    apiMessage: expect.stringContaining("maxMutationResponseBytes"),
   });
 });
 

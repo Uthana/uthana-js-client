@@ -5,10 +5,16 @@
  */
 
 import React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { UthanaClient } from "@uthana/client";
-import { createUthanaClient, UthanaProvider, useUthanaMirrorMotion } from "@uthana/react";
+import {
+  createUthanaClient,
+  UthanaProvider,
+  useUthanaMirrorMotion,
+  useUthanaItp,
+  useUthanaCreateEditJob,
+} from "@uthana/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MIRROR_MOTION } from "../packages/client/src/graphql";
 
@@ -170,4 +176,53 @@ it.each([-1, 0, 1])("counts only GraphQL data at the response limit plus %i", as
   const request = client.motions.mirror("m1");
   if (delta < 0) await expect(request).rejects.toMatchObject({ kind: "uncertain" });
   else await expect(request).resolves.toEqual(data.mirror_motion.motion);
+});
+
+it("keeps offline pose and edit submissions on the original client after switching accounts", async () => {
+  const client = createUthanaClient("first");
+  const pose = vi.spyOn(client.itp, "create").mockResolvedValue({ id: "p", status: "READY" });
+  const edit = vi
+    .spyOn(client.motions, "createEditJob")
+    .mockResolvedValue({ id: "e", status: "READY" });
+  const cache = new QueryClient();
+  let account = "first";
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={cache}>
+      <UthanaProvider apiKey={account} queryClient={cache}>
+        {children}
+      </UthanaProvider>
+    </QueryClientProvider>
+  );
+  const { result, rerender } = renderHook(
+    () => ({ pose: useUthanaItp(), edit: useUthanaCreateEditJob() }),
+    { wrapper },
+  );
+  onlineManager.setOnline(false);
+  try {
+    await act(async () => {
+      result.current.pose.mutate({ file: new Blob(["photo"]) });
+      result.current.edit.mutate({ motion_id: "m", prompt: "wave" });
+      await vi.waitFor(() =>
+        expect(
+          cache
+            .getMutationCache()
+            .getAll()
+            .filter((m) => m.state.isPaused),
+        ).toHaveLength(2),
+      );
+    });
+    account = "second";
+    rerender();
+    await act(async () => {
+      onlineManager.setOnline(true);
+      await vi.waitFor(() => {
+        expect(pose).toHaveBeenCalledOnce();
+        expect(edit).toHaveBeenCalledOnce();
+      });
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    onlineManager.setOnline(true);
+    cache.clear();
+  }
 });
