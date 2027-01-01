@@ -549,3 +549,26 @@ describe("image-to-pose uploads", () => {
     });
   });
 });
+
+it.each([
+  {
+    body: {
+      data: { create_image_to_pose: { job: { id: "j1" } } },
+      errors: [{ message: "bad", path: ["create_image_to_pose"], type: "PoseImageError" }],
+    },
+    kind: "uncertain",
+  },
+  {
+    body: { errors: [{ message: "bad", path: ["create_image_to_pose", "job", "id"] }] },
+    kind: "uncertain",
+  },
+  {
+    body: { errors: [{ message: "bad", path: ["create_image_to_pose"], type: "PoseImageError" }] },
+    kind: "graphql",
+  },
+])("checks pose execution before classifying an HTTP 400 as $kind", async ({ body, kind }) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body, { status: 400 })));
+  await expect(client.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
+    kind,
+  });
+});

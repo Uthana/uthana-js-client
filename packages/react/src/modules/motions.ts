@@ -28,8 +28,9 @@ export function useUthanaCreateEditJob() {
 /** Hook to list motions. */
 export function useUthanaMotions() {
   const client = useUthanaClient();
+  const scope = useUthanaQueryScope(client);
   const { data: motions, ...rest } = useQuery({
-    queryKey: MOTIONS_QUERY_KEY,
+    queryKey: [...MOTIONS_QUERY_KEY, scope],
     queryFn: () => client.motions.list(),
   });
   return { motions, ...rest };
@@ -123,6 +124,7 @@ export function useUthanaCreateLoopedMotion() {
 /** Hook to create a mirrored copy of a motion. Charged; no retries. Invalidates motions on success. */
 export function useUthanaMirrorMotion() {
   const client = useUthanaClient();
+  const scope = useUthanaQueryScope(client);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (params: { motionId: string; name?: string; timeoutSeconds?: number }) =>
@@ -132,7 +134,7 @@ export function useUthanaMirrorMotion() {
       }),
     retry: false,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: MOTIONS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: [...MOTIONS_QUERY_KEY, scope] });
     },
   });
 }
@@ -228,7 +230,7 @@ export function useUthanaMotionsPaged(
   const client = useUthanaClient();
   const scope = useUthanaQueryScope(client);
   return useQuery({
-    queryKey: ["uthana", "motions", "paged", scope, options],
+    queryKey: [...MOTIONS_QUERY_KEY, scope, "paged", options],
     queryFn: () => client.motions.listPaged(options),
     retry: false,
   });

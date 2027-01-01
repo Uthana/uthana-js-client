@@ -298,6 +298,7 @@ export class UthanaClient {
       timeoutSeconds?: number;
     } = {},
   ): Promise<T> {
+    const isPose = path?.split(".", 1)[0] === "create_image_to_pose";
     const nulledVars = { ...variables, [variablePath]: null };
     const form = new FormData();
     form.append("operations", JSON.stringify({ query, variables: nulledVars }));
@@ -318,6 +319,13 @@ export class UthanaClient {
         const message = await boundedResponse
           .text()
           .catch(() => "The upload error body could not be read.");
+        if (isPose && res.status < 500 && message.trimStart().startsWith("{")) {
+          const body = JSON.parse(message);
+          if (body.data?.create_image_to_pose != null) {
+            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
+          }
+          if ("errors" in body) checkMutationResponse(body, "create_image_to_pose");
+        }
         throw new UthanaError(res.status, message, "http");
       }
       payload = await boundedResponse.json();
@@ -328,10 +336,7 @@ export class UthanaClient {
       throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
     }
     const json = payload as Record<string, unknown>;
-    checkMutationResponse(
-      json,
-      path?.split(".", 1)[0] === "create_image_to_pose" ? "create_image_to_pose" : undefined,
-    );
+    checkMutationResponse(json, isPose ? "create_image_to_pose" : undefined);
     const data = (json.data ?? json) as Record<string, unknown>;
     if (path) {
       const parts = path.split(".");

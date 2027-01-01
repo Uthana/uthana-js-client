@@ -71,7 +71,7 @@ describe("useUthanaMirrorMotion", () => {
     });
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={queryClient}>
-        <UthanaProvider apiKey="test" queryClient={queryClient}>
+        <UthanaProvider apiKey="test" queryClient={queryClient} queryScope="account-a">
           {children}
         </UthanaProvider>
       </QueryClientProvider>
@@ -82,11 +82,19 @@ describe("useUthanaMirrorMotion", () => {
   it("mirrors and refreshes the motion list", async () => {
     const { client, queryClient, wrapper } = setup();
     const mirror = vi.spyOn(client.motions, "mirror").mockResolvedValue({ id: "mirrored1" });
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const mine = ["uthana", "motions", JSON.stringify([client.baseUrl, "account-a"])];
+    const other = ["uthana", "motions", JSON.stringify([client.baseUrl, "account-b"])];
+    for (const key of [mine, other]) {
+      queryClient.setQueryData(key, []);
+      queryClient.setQueryData([...key, "paged", {}], []);
+    }
     const { result } = renderHook(() => useUthanaMirrorMotion(), { wrapper });
     await act(() => result.current.mutateAsync({ motionId: "motion1", name: "Copy" }));
     expect(mirror).toHaveBeenCalledWith("motion1", { name: "Copy", timeoutSeconds: undefined });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["uthana", "motions"] });
+    for (const key of [mine, other]) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(key === mine);
+      expect(queryClient.getQueryState([...key, "paged", {}])?.isInvalidated).toBe(key === mine);
+    }
     expect(fetch).not.toHaveBeenCalled();
   });
 
