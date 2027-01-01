@@ -54,12 +54,24 @@ const characters = await client.characters.list();
 
 ### React
 
+**Breaking change for server rendering in 0.11.0.** If your app renders `useUthanaMotions()` on the server, set `queryScope` on `UthanaProvider` before upgrading. Without it, rendering throws. Use the same public user and organization IDs on the server and in the browser. See [motion list cache keys](docs/pagination.md#react).
+
+This example uses a [delegated access token](docs/authentication.md#react). Keep API keys on the server.
+
 ```tsx
 import { UthanaProvider, useUthanaMotions, useUthanaTtm } from "@uthana/react";
 
-function App() {
+function App({
+  accessToken,
+  userId,
+  orgId,
+}: {
+  accessToken: string;
+  userId: string;
+  orgId: string;
+}) {
   return (
-    <UthanaProvider apiKey={process.env.UTHANA_API_KEY!}>
+    <UthanaProvider apiKey="" options={{ accessToken }} queryScope={`${userId}:${orgId}`}>
       <Dashboard />
     </UthanaProvider>
   );
@@ -84,7 +96,7 @@ function Dashboard() {
 
 #### React setup options
 
-The hooks require react-query. Choose the setup that fits your app:
+The hooks use TanStack Query. If you see “Invalid hook call,” run `npm ls react react-dom`. Version 0.11.0 of `@uthana/react` depends on React 18. An app using React 19 can load a second copy of React. Use matching React 18 and React DOM 18 versions so the app and hooks share one React installation.
 
 **1. No react-query yet** — Use `UthanaProvider` alone. It creates a `QueryClient` and `QueryClientProvider` for you:
 
@@ -117,7 +129,7 @@ export default function Layout({ children }) {
 }
 ```
 
-**3. Prefer a singleton client** — Initialize once and use your own `QueryClientProvider`. No `UthanaProvider` needed:
+**3. Browser-only singleton** — Initialize once and use your own `QueryClientProvider`. For server-rendered motion lists or delegated access, use `UthanaProvider` instead.
 
 ```tsx
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

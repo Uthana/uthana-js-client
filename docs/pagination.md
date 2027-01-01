@@ -50,12 +50,18 @@ const result = useUthanaCharactersPaged({ source: "mine", order: "created_desc" 
 
 When a mirror finishes, `useUthanaMirrorMotion` marks the submitting account’s motion lists as stale. Active lists refresh immediately. If you switch accounts while the mirror runs, the new account’s lists stay unchanged. This applies to both `useUthanaMotions` and `useUthanaMotionsPaged`.
 
-For server rendering, set `queryScope` on `UthanaProvider` to a public namespace identifying the signed-in user and organization (for example, `user-42:org-7`). Use the same value on server and browser and change it when the account or organization changes. It becomes part of the dehydrated query key, so never pass an API key or token. Scoped queries require this value on the server; browser-only apps can omit it and use an isolated per-client scope.
+### Upgrade server-rendered motion lists to 0.11.0
+
+`useUthanaMotions()` now requires a scope during server rendering, just like `useUthanaMotionsPaged()`. The new `useUthanaMirrorMotion()` hook also requires one. If you previously used a singleton without a provider, wrap the component in `UthanaProvider` before upgrading. Otherwise the server throws `Set UthanaProvider queryScope`.
+
+Set `queryScope` on `UthanaProvider` to a public namespace identifying the signed-in user and organization (for example, `user-42:org-7`). Use the same value on server and browser and change it when the account or organization changes. It becomes part of the dehydrated query key, so never pass an API key or token. Browser-only apps using API keys can omit the scope. Delegated access always requires it.
 
 ```tsx
-<UthanaProvider apiKey={apiKey} queryScope="user-42:org-7" queryClient={cache}>
+<UthanaProvider apiKey="" options={{ accessToken }} queryScope="user-42:org-7">
   {children}
 </UthanaProvider>
 ```
 
 If you supply a QueryClient, wrap the provider in your own QueryClientProvider. Keep that cache private to the signed-in account and create a new cache on account changes.
+
+If you prefetch data or build cache keys yourself, use `["uthana", "motions", scope]` for the full list and `["uthana", "motions", scope, "paged", options]` for a page. With an explicit `queryScope`, the key uses `scope = JSON.stringify([client.baseUrl, queryScope])`. After hydration, check that the server and browser use the same key in TanStack Query Devtools.
