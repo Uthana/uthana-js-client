@@ -48,7 +48,7 @@ const result = useUthanaCharactersPaged({ source: "mine", order: "created_desc" 
 // Render result.data?.items, and pass result.data?.next_cursor for the next page.
 ```
 
-Both `useUthanaMotions` and `useUthanaMotionsPaged` scope their lists by account. After a successful mirror, `useUthanaMirrorMotion` refreshes only those lists in the same scope.
+When a mirror finishes, `useUthanaMirrorMotion` marks the submitting account’s motion lists as stale. Active lists refresh immediately. If you switch accounts while the mirror runs, the new account’s lists stay unchanged. This applies to both `useUthanaMotions` and `useUthanaMotionsPaged`.
 
 For server rendering, set `queryScope` on `UthanaProvider` to a public namespace identifying the signed-in user and organization (for example, `user-42:org-7`). Use the same value on server and browser and change it when the account or organization changes. It becomes part of the dehydrated query key, so never pass an API key or token. Scoped queries require this value on the server; browser-only apps can omit it and use an isolated per-client scope.
 

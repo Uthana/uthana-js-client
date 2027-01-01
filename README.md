@@ -208,7 +208,9 @@ function GenerateButton() {
 
 ## Edit a motion
 
-Use an existing motion ID and a prompt of up to 2,000 characters. Include `character_id` in the options when the character’s proportions matter. Each saved edit creates a separate motion and incurs the [edit price](https://uthana.com/docs/api/capabilities/edit-motion), including saves with warnings.
+To raise a character’s hand without changing the rest of a wave, tell Uthana what to change and what to keep. Pass the source motion’s ID and a prompt of up to 2,000 characters. Include `character_id` if the character’s proportions affect the edit.
+
+Uthana keeps the original and [charges for each saved edit](https://uthana.com/docs/api/capabilities/edit-motion), even if it comes with a warning. Save the job ID as soon as you get it. You’ll use it to find the new motion.
 
 ```ts
 import { UthanaError } from "@uthana/client";
@@ -226,7 +228,7 @@ try {
   throw error;
 }
 
-// wait throws if the job fails. Keep job.id if polling times out.
+console.log("Edit job", job.id);
 const finished = await client.jobs.wait(job.id, { timeoutMs: 900_000 });
 const edit = finished.result?.result;
 if (
@@ -242,7 +244,11 @@ console.log(edit.id);
 if ("warning" in edit && typeof edit.warning === "string") console.warn(edit.warning);
 ```
 
-If a response is lost, [check the job before submitting again](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses). Each saved edit is billed separately. In React, call `const editJob = useUthanaCreateEditJob()` at the top of your component. In the submit handler, call `editJob.mutate({ motion_id, prompt })`.
+The 15-minute limit in this example controls how long the client waits. If it times out, resume polling with `client.jobs.wait(job.id)`. If you lost the submission response, look for the job with `client.jobs.list("MotionEdit")` before submitting another paid edit.
+
+See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses).
+
+In React, import `useUthanaCreateEditJob` from `@uthana/react`. Call `const editJob = useUthanaCreateEditJob()` in your component, then `editJob.mutate({ motion_id: motionId, prompt })` in the submit handler. Use `editJob.data?.id` to poll the job.
 
 ## Text to motion 3.0 async job (ttm.createJob)
 
@@ -381,7 +387,6 @@ function UploadVideo() {
 ## Image to pose (itp)
 
 Submit one still PNG, JPEG, or WebP with a clearly visible person (up to 20 MiB and 20 megapixels). A successful pose costs $0.025. The returned job ID works with `client.jobs.get` and `client.jobs.wait`.
-An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still image.
 
 ```ts
 // Node.js
@@ -389,15 +394,19 @@ import { readFile } from "node:fs/promises";
 
 const image = await readFile("wave.jpg");
 const requestId = crypto.randomUUID();
+// Save requestId with the image before submitting.
 const job = await client.itp.createFromBytes("wave.jpg", image, { request_id: requestId });
 const finished = await client.jobs.wait(job.id);
+console.log(finished.result?.result);
 ```
 
-In the browser, pass a selected `File` directly to `client.itp.create(file, options)`. In React, initialize `const pose = useUthanaItp()` inside a component under `UthanaProvider`, then call `pose.mutate({ file, motion_name: "Wave", request_id: crypto.randomUUID() })` for each new submission. Import the hook from `@uthana/react`. Both interfaces accept an optional `character_id`.
+Use the returned `id` and `character_id` to download the pose. If you lose the submission response, check `client.jobs.list("ImageToPose")`. Reuse `requestId` only with identical inputs. If the job reports “No person detected,” choose a clearer image and a new request ID.
 
-The SDK checks image type, byte size, dimensions, and the presence of image data before upload. The Uthana API decodes the image and makes the final decision on accepting it.
+In a browser, pass a selected `File` to `client.itp.create(file, { request_id: requestId })`. In React, import `useUthanaItp` from `@uthana/react` and call `const pose = useUthanaItp()` under `UthanaProvider`. In the submit handler, call `pose.mutate({ file, motion_name: "Wave", request_id: requestId })`. Both accept an optional `character_id`.
 
-Save the request ID with its inputs if you need to recover a submission. Reuse that ID with identical inputs. If the job reports no person detected, choose a clearer image and use a new request ID.
+The SDK checks the file type, size, dimensions and image data before upload. Uthana decodes the image and checks for a person. An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still.
+
+See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses).
 
 ## Characters
 
@@ -637,14 +646,14 @@ function BakeGltf({ characterId }: { characterId: string }) {
 
 ## Mirror a motion
 
-Save a left-to-right mirrored copy of a motion as a new motion. The source is kept.
+To turn a right-handed swing into a left-handed swing, mirror the motion. This swaps left and right across the whole body, including steps and turns. The copy keeps the original duration and frame rate. Uthana charges per second of output and keeps the source motion.
 
 ```ts
 const mirrored = await client.motions.mirror(motionId, { name: "Left-handed swing" });
 console.log(mirrored.id);
 ```
 
-Mirroring swaps left and right, so a right-handed action becomes left-handed. The copy has the same length and frame rate as the source and is charged per second of output. Omit `name` to use the source name followed by `(mirrored)`. In React, use `useUthanaMirrorMotion`.
+Use the returned motion ID to preview the copy. If you omit `name`, Uthana adds `(mirrored)` to the source name. If the response is lost, check `client.motions.list()` before paying for another copy. In React, use `useUthanaMirrorMotion`.
 
 ## Stitch motions
 
@@ -843,11 +852,12 @@ try {
 | `useUthanaOrg`                               | Get org                                   |
 | `useUthanaTtm`                               | Text-to-motion sync mutation              |
 | `useUthanaCreateTtmJob`                      | Text-to-motion 3.0 async job mutation     |
-| `useUthanaItp`                               | Image-to-pose mutation                    |
+| `useUthanaCreateEditJob`                     | Submit an edit and get a job ID           |
+| `useUthanaItp`                               | Submit a still and get a pose job ID      |
 | `useUthanaVtm`                               | Video-to-motion mutation                  |
 | `useUthanaLocomotionStyles`                  | List locomotion `style_id` values         |
 | `useUthanaCreateLocomotion`                  | Create locomotion mutation                |
-| `useUthanaMirrorMotion`                      | Mirrored copy mutation (charged)          |
+| `useUthanaMirrorMotion`                      | Save a mirrored copy (charged)            |
 
 ## Custom domain
 
