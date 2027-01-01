@@ -63,6 +63,7 @@ describe("motions.mirror", () => {
 
 describe("useUthanaMirrorMotion", () => {
   function setup() {
+    let scope = "account-a";
     // The provider reuses this singleton because the API key and options match.
     const client = createUthanaClient("test");
     // A retrying app default must not repeat a charged operation.
@@ -71,12 +72,19 @@ describe("useUthanaMirrorMotion", () => {
     });
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={queryClient}>
-        <UthanaProvider apiKey="test" queryClient={queryClient} queryScope="account-a">
+        <UthanaProvider apiKey="test" queryClient={queryClient} queryScope={scope}>
           {children}
         </UthanaProvider>
       </QueryClientProvider>
     );
-    return { client, queryClient, wrapper };
+    return {
+      client,
+      queryClient,
+      wrapper,
+      switchAccount: () => {
+        scope = "account-b";
+      },
+    };
   }
 
   it("mirrors and refreshes the motion list", async () => {
@@ -96,6 +104,36 @@ describe("useUthanaMirrorMotion", () => {
       expect(queryClient.getQueryState([...key, "paged", {}])?.isInvalidated).toBe(key === mine);
     }
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps a pending mirror tied to the submitting account", async () => {
+    const { client, queryClient, wrapper, switchAccount } = setup();
+    let finish!: (motion: { id: string }) => void;
+    const pending = new Promise<{ id: string }>((resolve) => {
+      finish = resolve;
+    });
+    const mirror = vi.spyOn(client.motions, "mirror").mockReturnValue(pending);
+    const key = (account: string) => [
+      "uthana",
+      "motions",
+      JSON.stringify([client.baseUrl, account]),
+    ];
+    queryClient.setQueryData(key("account-a"), []);
+    queryClient.setQueryData(key("account-b"), []);
+    const { result, rerender } = renderHook(() => useUthanaMirrorMotion(), { wrapper });
+    let request!: Promise<unknown>;
+    await act(async () => {
+      request = result.current.mutateAsync({ motionId: "m1" });
+      await vi.waitFor(() => expect(mirror).toHaveBeenCalledOnce());
+    });
+    switchAccount();
+    rerender();
+    await act(async () => {
+      finish({ id: "m2" });
+      await request;
+    });
+    expect(queryClient.getQueryState(key("account-a"))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(key("account-b"))?.isInvalidated).toBe(false);
   });
 
   it("never retries a failed charged request", async () => {

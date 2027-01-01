@@ -127,6 +127,7 @@ export function useUthanaMirrorMotion() {
   const scope = useUthanaQueryScope(client);
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: [...MOTIONS_QUERY_KEY, scope, "mirror"],
     mutationFn: (params: { motionId: string; name?: string; timeoutSeconds?: number }) =>
       client.motions.mirror(params.motionId, {
         name: params.name,
