@@ -22,16 +22,12 @@ Apply these conventions to new or changed code in the client and React packages.
 
 ## Verification and review
 
-Use the checked-in workspace commands:
+Run `bin/verify` from the repository root before pushing. CI uses the same command. This replaces `node_modules` with the locked dependencies. For release changes, also run `npm run release:publish-dry-run`.
 
-```sh
-npm ci
-npm run lint
-npx tsc --noEmit -p packages/client/tsconfig.json
-npm run test:unit
-npm run build
-npm run release:publish-dry-run
-```
+- Run focused tests while editing. Check related callers and equivalent operations for the same failure.
+- Batch related fixes. Run the full command on the final changes, wait for it to finish and check the exit status before pushing. Rerun after any further changes.
+- Check CI on the pushed commit before requesting hosted review. Local verification covers one environment. CI covers the configured matrix.
+- Inspect a failed job and its logs before retrying. Fix deterministic failures first. Report verification gaps explicitly.
 
 Use ESLint's formatter integration as the authoritative check; if a standalone formatter disagrees, fix the file through the configured ESLint command. Do not suppress the rule. Run appropriate React tests/builds for React changes; a client type check alone does not cover the React package.
 
