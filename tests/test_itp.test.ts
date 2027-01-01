@@ -649,3 +649,16 @@ it.each([[], false, "invalid", {}, { other: null }].map((data) => ({ data })))(
     });
   },
 );
+
+it.each(["Request timeout", '{"errors":[{"message":"Request timeout"}]}'])(
+  "keeps HTTP 408 pose submissions uncertain for %s",
+  async (body) => {
+    const request = vi.fn().mockResolvedValue(new Response(body, { status: 408 }));
+    vi.stubGlobal("fetch", request);
+    await expect(client.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
+      statusCode: 408,
+      kind: "uncertain",
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);

@@ -56,7 +56,7 @@ function checkMutationResponse(
     json.data !== null &&
     typeof json.data === "object" &&
     (json.data as Record<string, unknown>)[mutationField] != null;
-  if (status >= 500 || (failed && hasMutationData)) {
+  if (status === 408 || status >= 500 || (failed && hasMutationData)) {
     throw new UthanaError(status, INVALID_MUTATION_RESPONSE, "uncertain");
   }
   if (json.errors !== undefined) {
@@ -340,6 +340,9 @@ export class UthanaClient {
           if (isPose && res.status === 429) return "The upload error body could not be read.";
           throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
         });
+        if (isPose && res.status === 408) {
+          throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
+        }
         if (isPose && res.status < 500 && message.trimStart().startsWith("{")) {
           // The error body may be a bounded prefix. Only inspect complete JSON.
           let body: Record<string, unknown>;

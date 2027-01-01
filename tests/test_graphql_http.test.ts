@@ -125,3 +125,17 @@ it("keeps an edit execution error uncertain when the result is absent", async ()
     kind: "uncertain",
   });
 });
+
+it("treats an HTTP 408 edit response as unconfirmed", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json({ errors: [{ message: "Request timeout" }] }, { status: 408 }),
+    );
+  vi.stubGlobal("fetch", request);
+  await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
+    statusCode: 408,
+    kind: "uncertain",
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+});
