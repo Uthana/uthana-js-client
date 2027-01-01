@@ -255,9 +255,14 @@ export class UthanaClient {
     } finally {
       clear();
     }
-    const encoded = JSON.stringify(result);
     const limit = isMutating ? this._maxMutationResponseBytes : this._maxResponseBytes;
-    if (limit != null && new TextEncoder().encode(encoded).byteLength > limit) {
+    // Graffle adds transport metadata to inspected responses. Count only GraphQL values.
+    const measured = !inspectResult
+      ? result
+      : result.errors === undefined
+        ? result.data
+        : { data: result.data, errors: result.errors };
+    if (limit != null && new TextEncoder().encode(JSON.stringify(measured)).byteLength > limit) {
       throw new UthanaError(
         502,
         isMutating

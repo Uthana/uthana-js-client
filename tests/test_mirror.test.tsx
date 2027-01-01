@@ -161,3 +161,13 @@ it("does not confirm a mirror from data on HTTP 400", async () => {
     kind: "uncertain",
   });
 });
+
+it.each([-1, 0, 1])("counts only GraphQL data at the response limit plus %i", async (delta) => {
+  const data = { mirror_motion: { motion: { id: "m2", name: "Café" } } };
+  const size = new TextEncoder().encode(JSON.stringify(data)).length;
+  const client = new UthanaClient("test", { maxMutationResponseBytes: size + delta });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data })));
+  const request = client.motions.mirror("m1");
+  if (delta < 0) await expect(request).rejects.toMatchObject({ kind: "uncertain" });
+  else await expect(request).resolves.toEqual(data.mirror_motion.motion);
+});
