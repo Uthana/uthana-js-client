@@ -73,7 +73,7 @@ function checkMutationResponse(
           Boolean(error.message.trim()),
       );
     if (!hasValidErrors) {
-      throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
+      throw new UthanaError(failed ? status : 502, INVALID_MUTATION_RESPONSE, "uncertain");
     }
     if (mutationField) {
       const hasExecutionData = "data" in json;
@@ -94,7 +94,7 @@ function checkMutationResponse(
         },
       );
       if (hasUnconfirmedExecutionError) {
-        throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
+        throw new UthanaError(failed ? status : 502, INVALID_MUTATION_RESPONSE, "uncertain");
       }
     }
     const first = errors[0] as {
@@ -107,7 +107,7 @@ function checkMutationResponse(
   }
 
   if (failed || (mutationField && json.data == null)) {
-    throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
+    throw new UthanaError(failed ? status : 502, INVALID_MUTATION_RESPONSE, "uncertain");
   }
 }
 
@@ -332,26 +332,22 @@ export class UthanaClient {
         body: form,
         signal,
       });
-      const requireCompleteError = isPose && !res.ok && res.status < 500 && res.status !== 429;
+      const requireCompleteError = isPose && !res.ok && res.status < 500;
       const boundedResponse = this._boundUploadResponse(res, requireCompleteError);
       if (!res.ok) {
         const message = await boundedResponse.text().catch((error: unknown) => {
           if (error instanceof UthanaError && error.kind === "uncertain") throw error;
-          if (isPose && res.status === 429) return "The upload error body could not be read.";
           throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
         });
         if (isPose && res.status === 408) {
           throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
         }
-        if (isPose && res.status < 500 && message.trimStart().startsWith("{")) {
-          // The error body may be a bounded prefix. Only inspect complete JSON.
+        if (requireCompleteError && message.trimStart().startsWith("{")) {
           let body: Record<string, unknown>;
           try {
             body = JSON.parse(message);
           } catch {
-            if (requireCompleteError)
-              throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
-            throw new UthanaError(res.status, message, "http");
+            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
           }
           if ("errors" in body || "data" in body)
             checkMutationResponse(body, "create_image_to_pose", res.status);

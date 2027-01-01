@@ -530,21 +530,21 @@ describe("image-to-pose uploads", () => {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status })));
       await expect(bounded.itp.create(new Blob([imageBytes("png")]))).rejects.toMatchObject({
         statusCode: status,
-        ...(status >= 500 ? { kind: "uncertain" } : { kind: "http", apiMessage: "bounded" }),
+        kind: "uncertain",
       });
       expect(cancel).toHaveBeenCalledOnce();
     },
   );
 
-  it("keeps the HTTP status when reading the error body fails", async () => {
+  it.each([429, 504])("keeps HTTP %i when reading the error body fails", async (status) => {
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.error(new TypeError("Connection dropped while reading the body"));
       },
     });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 504 })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status })));
     await expect(client.itp.createFromBytes("pose.jpg", imageBytes("jpeg"))).rejects.toMatchObject({
-      statusCode: 504,
+      statusCode: status,
       kind: "uncertain",
     });
   });
@@ -580,23 +580,6 @@ it.each([
   });
 });
 
-it("preserves a rate limit when the bounded response ends inside JSON", async () => {
-  const bounded = new UthanaClient("test", { maxMutationResponseBytes: 8 });
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockResolvedValue(
-        Response.json({ errors: [{ message: "too many requests" }] }, { status: 429 }),
-      ),
-  );
-  await expect(bounded.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
-    kind: "http",
-    statusCode: 429,
-    apiMessage: '{"errors',
-  });
-});
-
 it("preserves HTTP 429 for a complete GraphQL rate limit response", async () => {
   vi.stubGlobal(
     "fetch",
@@ -610,13 +593,19 @@ it("preserves HTTP 429 for a complete GraphQL rate limit response", async () => 
   });
 });
 
-it.each([1, 8, 32])("keeps HTTP 400 uncertain when cut at byte %i", async (limit) => {
+it.each([
+  [400, 1],
+  [400, 8],
+  [400, 32],
+  [429, 8],
+  [429, 32],
+])("keeps HTTP %i uncertain at byte %i", async (status, limit) => {
   const bounded = new UthanaClient("test", { maxMutationResponseBytes: limit });
   const body = { data: { create_image_to_pose: { job: { id: "j1" } } } };
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body, { status: 400 })));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body, { status })));
   await expect(bounded.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
     kind: "uncertain",
-    statusCode: 400,
+    statusCode: status,
     apiMessage: expect.stringContaining("maxMutationResponseBytes"),
   });
 });
