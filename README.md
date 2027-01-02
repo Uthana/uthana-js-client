@@ -100,10 +100,10 @@ The hooks use TanStack Query. If you see “Invalid hook call,” run `npm ls re
 
 **Let Uthana manage the cache.** The quick start above uses `UthanaProvider` alone. It creates a TanStack `QueryClient` for you and replaces it when the account or credentials change.
 
-**Customize the cache.** If you need your own query defaults, pass the same `QueryClient` to both providers. This example uses the `Dashboard` from the quick start. It creates a fresh cache for each server render and replaces the browser cache when the token or account changes.
+**Customize the cache.** If you need your own query defaults, pass the same `QueryClient` to both providers. This example uses the `Dashboard` from the quick start. Give your session a public revision number and increment it whenever you refresh the token or change request options. The React key remounts the dashboard with a fresh cache when the revision, user or organization changes. Never use the token itself as a key.
 
 ```tsx
-import { useMemo } from "react";
+import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UthanaProvider } from "@uthana/react";
 
@@ -111,15 +111,32 @@ function Layout({
   accessToken,
   userId,
   orgId,
+  sessionRevision,
 }: {
   accessToken: string;
   userId: string;
   orgId: string;
+  sessionRevision: number;
 }) {
   const queryScope = `${userId}:${orgId}`;
-  const queryClient = useMemo(
+  return (
+    <SessionDashboard
+      key={`${queryScope}:${sessionRevision}`}
+      accessToken={accessToken}
+      queryScope={queryScope}
+    />
+  );
+}
+
+function SessionDashboard({
+  accessToken,
+  queryScope,
+}: {
+  accessToken: string;
+  queryScope: string;
+}) {
+  const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-    [accessToken, queryScope],
   );
 
   return (
