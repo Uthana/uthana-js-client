@@ -34,10 +34,6 @@ const rejections = [
   "InsufficientBalance",
 ];
 
-const envelopeOptions = {
-  output: { envelope: { enabled: true, errors: { execution: true, other: false } } },
-} as const;
-
 function checkMutationResponse(
   json: Record<string, unknown>,
   mutationField?: string,
@@ -237,16 +233,17 @@ export class UthanaClient {
   ): Promise<T> {
     const isMutating = getOperationAST(parse(query))?.operation !== "query";
     const field = options?.path?.split(".", 1)[0];
-    const inspectResult = isMutating && field !== undefined && paidFields.includes(field);
+    if (isMutating && field && paidFields.includes(field)) {
+      // Inspect the decoded stream before a GraphQL parser buffers or discards the receipt.
+      return this._postMutation<T>(JSON.stringify({ query, variables }), options ?? {}, field);
+    }
     const { signal, clear } = graphqlDeadline(options?.timeoutSeconds ?? this.timeout);
     let result: Record<string, unknown>;
     try {
-      const transport = this._graffle.transport({ raw: { signal } });
-      result = (
-        inspectResult
-          ? await transport.with(envelopeOptions).gql(query).$send(variables)
-          : await transport.gql(query).$send(variables)
-      ) as Record<string, unknown>;
+      const transport = this._graffle.transport({
+        raw: { signal, ...(isMutating ? { redirect: "error" as const } : {}) },
+      });
+      result = (await transport.gql(query).$send(variables)) as Record<string, unknown>;
     } catch (error) {
       if (isMutating && isAmbiguousTransportError(error)) {
         throw new UthanaError(
@@ -260,13 +257,7 @@ export class UthanaClient {
       clear();
     }
     const limit = isMutating ? this._maxMutationResponseBytes : this._maxResponseBytes;
-    // Graffle adds transport metadata to inspected responses. Count only GraphQL values.
-    const measured = !inspectResult
-      ? result
-      : result.errors === undefined
-        ? result.data
-        : { data: result.data, errors: result.errors };
-    if (limit != null && new TextEncoder().encode(JSON.stringify(measured)).byteLength > limit) {
+    if (limit != null && new TextEncoder().encode(JSON.stringify(result)).byteLength > limit) {
       throw new UthanaError(
         502,
         isMutating
@@ -275,8 +266,6 @@ export class UthanaClient {
         isMutating ? "uncertain" : "response_too_large",
       );
     }
-    if (inspectResult)
-      checkMutationResponse(result, field, (result.response as Response | undefined)?.status);
     const data = (result?.data ?? result) as Record<string, unknown>;
 
     if (options?.path) {
@@ -323,61 +312,79 @@ export class UthanaClient {
     form.append("map", JSON.stringify({ "0": [`variables.${variablePath}`] }));
     form.append("0", blob, filename);
 
+    return this._postMutation<T>(
+      form,
+      { path, pathDefault, timeoutSeconds },
+      isPose ? "create_image_to_pose" : undefined,
+    );
+  }
+
+  private async _postMutation<T>(
+    body: FormData | string,
+    {
+      path,
+      pathDefault,
+      timeoutSeconds = this.timeout,
+    }: { path?: string; pathDefault?: unknown; timeoutSeconds?: number },
+    field?: string,
+  ): Promise<T> {
     const { signal, clear } = graphqlDeadline(timeoutSeconds);
     let payload: unknown;
+    let status = 502;
     try {
       const res = await fetch(this.graphqlUrl, {
         method: "POST",
-        headers: { Authorization: this._authHeader },
-        body: form,
+        redirect: "error",
+        headers: {
+          Authorization: this._authHeader,
+          ...(typeof body === "string"
+            ? {
+                "Content-Type": "application/json",
+                Accept: "application/graphql-response+json, application/json",
+              }
+            : {}),
+        },
+        body,
         signal,
       });
-      const requireCompleteError = isPose && !res.ok && res.status < 500;
-      const boundedResponse = this._boundUploadResponse(res, requireCompleteError);
-      if (!res.ok) {
-        const message = await boundedResponse.text().catch((error: unknown) => {
-          if (error instanceof UthanaError && error.kind === "uncertain") throw error;
-          throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
-        });
-        if (requireCompleteError) {
-          if (res.status === 408) {
-            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
-          }
-          const mediaType = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-          // Gateways can reject an upload before GraphQL runs. Some GraphQL
-          // servers omit the media type, so still inspect JSON-shaped bodies.
-          const jsonResponse =
-            mediaType === "application/json" ||
-            mediaType?.endsWith("+json") ||
-            message.trimStart().startsWith("{") ||
-            message.trimStart().startsWith("[");
-          if (!jsonResponse) throw new UthanaError(res.status, message, "http");
-          let body: unknown;
-          try {
-            body = JSON.parse(message);
-          } catch {
-            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
-          }
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            throw new UthanaError(res.status, INVALID_MUTATION_RESPONSE, "uncertain");
-          }
-          checkMutationResponse(
-            body as Record<string, unknown>,
-            "create_image_to_pose",
-            res.status,
-          );
-        }
-        throw new UthanaError(res.status, message, "http");
+      status = res.status;
+      if (
+        res.type === "opaqueredirect" ||
+        (status >= 300 && status < 400) ||
+        (field && (status === 408 || status >= 500))
+      ) {
+        void res.body?.cancel().catch(() => {});
+        throw new UthanaError(status || 502, INVALID_MUTATION_RESPONSE, "uncertain");
       }
-      payload = await boundedResponse.json();
+      const bounded = this._boundMutationResponse(res, field !== undefined);
+      if (res.ok) {
+        payload = await bounded.json();
+      } else {
+        const message = await bounded.text();
+        const mediaType = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+        const isJson =
+          mediaType === "application/json" ||
+          mediaType?.endsWith("+json") ||
+          message.trimStart().startsWith("{") ||
+          message.trimStart().startsWith("[");
+        if (!field || !isJson) {
+          throw new UthanaError(status, message, "http");
+        }
+        payload = JSON.parse(message);
+      }
+    } catch (error) {
+      if (error instanceof UthanaError) {
+        throw error;
+      }
+      throw new UthanaError(status >= 400 ? status : 502, INVALID_MUTATION_RESPONSE, "uncertain");
     } finally {
       clear();
     }
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
-      throw new UthanaError(502, INVALID_MUTATION_RESPONSE, "uncertain");
+      throw new UthanaError(status >= 400 ? status : 502, INVALID_MUTATION_RESPONSE, "uncertain");
     }
     const json = payload as Record<string, unknown>;
-    checkMutationResponse(json, isPose ? "create_image_to_pose" : undefined);
+    checkMutationResponse(json, field, status);
     const data = (json.data ?? json) as Record<string, unknown>;
     if (path) {
       const parts = path.split(".");
@@ -393,7 +400,7 @@ export class UthanaClient {
     return data as T;
   }
 
-  private _boundUploadResponse(response: Response, requireCompleteError: boolean): Response {
+  private _boundMutationResponse(response: Response, requireCompleteError: boolean): Response {
     const limit = this._maxMutationResponseBytes;
     if (limit == null || response.body == null) {
       return response;

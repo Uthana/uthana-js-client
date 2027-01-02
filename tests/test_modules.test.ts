@@ -10,7 +10,6 @@ const createChain = () => {
   const chain = {
     transport: () => chain,
     use: () => chain,
-    with: () => chain,
     gql: () => ({ $send: mockGql }),
   };
   return chain;
@@ -217,20 +216,30 @@ describe("module methods with mocked _graphql", () => {
   it("submits an edit with a character and returns its job", async () => {
     const job = { id: "j1", status: "READY" };
     const options = { character_id: "c1" };
-    mockGql.mockResolvedValue({ data: { create_motion_edit_job: { job } } });
+    const send = vi
+      .fn()
+      .mockResolvedValue(Response.json({ data: { create_motion_edit_job: { job } } }));
+    vi.stubGlobal("fetch", send);
     expect(await client.motions.createEditJob("m1", " Wave higher ", options)).toEqual(job);
-    expect(mockGql).toHaveBeenCalledWith({ motion_id: "m1", prompt: "Wave higher", ...options });
+    expect(JSON.parse(send.mock.calls[0][1].body).variables).toEqual({
+      motion_id: "m1",
+      prompt: "Wave higher",
+      ...options,
+    });
   });
 
   it("validates edit instructions and treats missing job IDs as uncertain", async () => {
+    const send = vi
+      .fn()
+      .mockResolvedValue(Response.json({ data: { create_motion_edit_job: { job: {} } } }));
+    vi.stubGlobal("fetch", send);
     for (const prompt of [" ", "bad\0", "a".repeat(2001)]) {
       await expect(client.motions.createEditJob("m1", prompt)).rejects.toThrow("2000");
     }
-    mockGql.mockResolvedValue({ data: { create_motion_edit_job: { job: {} } } });
     await expect(client.motions.createEditJob("m1", "👋".repeat(2000))).rejects.toMatchObject({
       kind: "uncertain",
     });
-    expect(mockGql).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   describe("ttm", () => {

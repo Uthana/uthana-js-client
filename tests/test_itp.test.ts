@@ -695,3 +695,15 @@ it.each([
   });
   expect(send).toHaveBeenCalledOnce();
 });
+
+it("blocks redirect replay on pose uploads", async () => {
+  const send = vi
+    .fn()
+    .mockResolvedValue(new Response(null, { status: 307, headers: { Location: "/receipt" } }));
+  vi.stubGlobal("fetch", send);
+  await expect(client.itp.createFromBytes("pose.png", imageBytes("png"))).rejects.toMatchObject({
+    kind: "uncertain",
+  });
+  expect(send).toHaveBeenCalledOnce();
+  expect(send.mock.calls[0][1].redirect).toBe("error");
+});

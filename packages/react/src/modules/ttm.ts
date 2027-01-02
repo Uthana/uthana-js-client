@@ -10,6 +10,7 @@ import { useUthanaClient } from "../UthanaProvider";
 export function useUthanaTtm() {
   const client = useUthanaClient();
   return useMutation({
+    retry: false,
     mutationFn: (params: {
       prompt: string;
       model?: TtmModelType | null;
@@ -27,6 +28,7 @@ export function useUthanaTtm() {
 export function useUthanaCreateTtmJob() {
   const client = useUthanaClient();
   return useMutation({
+    retry: false,
     mutationFn: (params: {
       prompt: string;
       model: TtmJobModelType;

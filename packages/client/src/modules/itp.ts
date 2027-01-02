@@ -1,4 +1,4 @@
-import { isAmbiguousTransportError, UthanaError } from "../errors";
+import { UthanaError } from "../errors";
 import { CREATE_IMAGE_TO_POSE } from "../graphql";
 import type { ImageToPoseOptions, ImageToPoseResult } from "../types";
 import { basename, stem } from "../utils";
@@ -69,30 +69,16 @@ export class ItpModule extends BaseModule {
       request_id: options?.request_id,
     };
     await validatePoseImage(image);
-    let job: unknown;
-    try {
-      job = await this._client._graphqlUpload<unknown>(
-        CREATE_IMAGE_TO_POSE,
-        variables,
-        "file",
-        image,
-        {
-          path: "create_image_to_pose.job",
-          filename,
-        },
-      );
-    } catch (error) {
-      const isServerError =
-        error instanceof UthanaError && error.kind === "http" && error.statusCode >= 500;
-      if (!isAmbiguousTransportError(error) && !isServerError) {
-        throw error;
-      }
-      throw new UthanaError(
-        isServerError ? error.statusCode : 502,
-        "Pose submission was not confirmed. Check existing jobs before submitting again.",
-        "uncertain",
-      );
-    }
+    const job = await this._client._graphqlUpload<unknown>(
+      CREATE_IMAGE_TO_POSE,
+      variables,
+      "file",
+      image,
+      {
+        path: "create_image_to_pose.job",
+        filename,
+      },
+    );
     if (
       !job ||
       typeof job !== "object" ||

@@ -139,3 +139,104 @@ it("treats an HTTP 408 edit response as unconfirmed", async () => {
   });
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it.each([301, 302, 303, 307, 308])(
+  "does not follow HTTP %i for paid submissions",
+  async (status) => {
+    const send = vi.fn().mockImplementation(
+      async () =>
+        new Response(null, {
+          status,
+          headers: { Location: "/receipt" },
+        }),
+    );
+    vi.stubGlobal("fetch", send);
+    const client = new UthanaClient("", { accessToken: "test-token" });
+    for (const submit of [
+      () => client.motions.createEditJob("m1", "Wave"),
+      () => client.motions.mirror("m1"),
+      () => client.ttm.create("Wave"),
+    ]) {
+      await expect(submit()).rejects.toMatchObject({ kind: "uncertain", statusCode: status });
+      expect(send).toHaveBeenCalledOnce();
+      const init = send.mock.calls[0][1];
+      expect(init.redirect).toBe("error");
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer test-token");
+      send.mockClear();
+    }
+  },
+);
+
+it.each(["null", "true", '{"errors":[null]}', '{"errors":"bad"}', "{}", '\ufeff {"data":'])(
+  "keeps malformed paid responses uncertain for %s",
+  async (body) => {
+    const response = new Response(body, {
+      status: 400,
+      headers: { "Content-Type": "application/graphql-response+json" },
+    });
+    const send = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal("fetch", send);
+    const client = new UthanaClient("test");
+    await expect(client.motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
+      kind: "uncertain",
+      statusCode: 400,
+    });
+    expect(send).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([null, {}, { id: "" }, { id: "  " }, { id: 42 }])(
+  "rejects missing TTM receipts %j",
+  async (motion) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ data: { create_text_to_motion: { motion } } })),
+    );
+    await expect(new UthanaClient("test").ttm.create("Wave")).rejects.toMatchObject({
+      kind: "uncertain",
+    });
+  },
+);
+
+it.each([255, 256, 257])(
+  "bounds streamed HTTP errors at 256 bytes, received %i",
+  async (size) => {
+    const bytes = new TextEncoder().encode('{"errors":[{"message":"bad"}]}'.padEnd(size));
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, -1));
+        controller.enqueue(bytes.slice(-1));
+        if (size <= 256) controller.close();
+      },
+      cancel,
+    });
+    const send = vi.fn().mockResolvedValue(new Response(stream, { status: 400 }));
+    vi.stubGlobal("fetch", send);
+    const client = new UthanaClient("test", { maxMutationResponseBytes: 256 });
+    await expect(client.motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
+      kind: size > 256 ? "uncertain" : "graphql",
+      statusCode: 400,
+    });
+    expect(cancel).toHaveBeenCalledTimes(size > 256 ? 1 : 0);
+    expect(send).toHaveBeenCalledOnce();
+  },
+  2000,
+);
+
+it("returns a confirmed TTM motion with the selected character", async () => {
+  const data = { create_text_to_motion: { motion: { id: "m1" } } };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data })));
+  await expect(
+    new UthanaClient("test").ttm.create("Wave", { character_id: "c1" }),
+  ).resolves.toEqual({ character_id: "c1", motion_id: "m1" });
+});
+
+it("keeps a fetch redirect error uncertain without retrying the edit", async () => {
+  const send = vi.fn().mockRejectedValue(new TypeError("fetch failed"));
+  vi.stubGlobal("fetch", send);
+  await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
+    kind: "uncertain",
+  });
+  expect(send).toHaveBeenCalledOnce();
+});
