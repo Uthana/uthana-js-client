@@ -98,77 +98,48 @@ function Dashboard() {
 
 The hooks use TanStack Query. If you see “Invalid hook call,” run `npm ls react react-dom`. Version 0.11.0 of `@uthana/react` depends on React 18. An app using React 19 can load a second copy of React. Use matching React 18 and React DOM 18 versions so the app and hooks share one React installation.
 
-**1. No react-query yet** — Use `UthanaProvider` alone. It creates a `QueryClient` and `QueryClientProvider` for you:
+**Let Uthana manage the cache.** The quick start above uses `UthanaProvider` alone. It creates a TanStack `QueryClient` for you and replaces it when the account or credentials change.
+
+**Customize the cache.** If you need your own query defaults, pass the same `QueryClient` to both providers. This example uses the `Dashboard` from the quick start. It creates a fresh cache for each server render and replaces the browser cache when the token or account changes.
 
 ```tsx
-<UthanaProvider apiKey={apiKey}>
-  <App />
-</UthanaProvider>
-```
-
-**2. Already have react-query** — Pass your `QueryClient` and wrap with your existing `QueryClientProvider`. `UthanaProvider` will not create a second one:
-
-```tsx
+import { useMemo } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UthanaProvider } from "@uthana/react";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: false },
-  },
-});
+function Layout({
+  accessToken,
+  userId,
+  orgId,
+}: {
+  accessToken: string;
+  userId: string;
+  orgId: string;
+}) {
+  const queryScope = `${userId}:${orgId}`;
+  const queryClient = useMemo(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    [accessToken, queryScope],
+  );
 
-export default function Layout({ children }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <UthanaProvider apiKey={apiKey} queryClient={queryClient}>
-        {children}
+      <UthanaProvider
+        apiKey=""
+        options={{ accessToken }}
+        queryScope={queryScope}
+        queryClient={queryClient}
+      >
+        <Dashboard />
       </UthanaProvider>
     </QueryClientProvider>
   );
 }
 ```
 
-**3. Browser-only singleton** — Initialize once and use your own `QueryClientProvider`. For server-rendered motion lists or delegated access, use `UthanaProvider` instead.
+For delegated access, start with an empty cache. If your app already has a populated `QueryClient`, use a separate one for Uthana. See [React authentication](docs/authentication.md#react).
 
-```tsx
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createUthanaClient, useUthanaMotions } from "@uthana/react";
-
-// Call once at app init (e.g. in layout or root)
-createUthanaClient(apiKey);
-
-const queryClient = new QueryClient();
-
-export default function Layout({ children }) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-}
-```
-
-**4. Manual configuration** — Full control over your `QueryClient` (custom `QueryCache`, `MutationCache`, or defaults). The hooks use whatever `QueryClient` is in context via `useQueryClient()`, so your configuration applies to all Uthana queries and mutations:
-
-```tsx
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createUthanaClient } from "@uthana/react";
-
-const queryClient = new QueryClient({
-  queryCache: yourQueryCache,
-  mutationCache: yourMutationCache,
-  defaultOptions: {
-    queries: {
-      retry: false,
-      refetchOnWindowFocus: false,
-      staleTime: 60_000,
-    },
-  },
-});
-
-createUthanaClient(apiKey);
-
-export default function Layout({ children }) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-}
-```
+**Browser-only singleton.** If users supply their own API keys in a browser-only app, you can initialize `createUthanaClient(apiKey)` once before rendering hooks under your own `QueryClientProvider`. Never bundle a shared API key. Use the provider examples above for server rendering or delegated access.
 
 ## Text to motion (ttm)
 
