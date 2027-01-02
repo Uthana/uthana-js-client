@@ -54,7 +54,7 @@ const characters = await client.characters.list();
 
 ### React
 
-With an API key, you can render motion lists on the server without setting `queryScope`. By default, the browser fetches its own copy. To [reuse prefetched motions](docs/pagination.md#react), set the same public `queryScope` on the server and in the browser.
+With an API key, you can render motion lists on the server without setting `queryScope`. By default, show the same loading state on the server and in the browser until the browser fetches the list. To render motion rows on the server, [set a shared scope and transfer the prefetched data](docs/pagination.md#react).
 
 This example uses a [delegated access token](docs/authentication.md#react), which requires `queryScope`. Keep API keys on the server.
 

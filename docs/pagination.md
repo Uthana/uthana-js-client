@@ -52,9 +52,9 @@ When a mirror finishes, `useUthanaMirrorMotion` marks the submitting account’s
 
 ### Server rendering and cache reuse
 
-With an API key, `useUthanaMotions()`, `useUthanaMotionsPaged()`, and `useUthanaMirrorMotion()` work without `queryScope`. Each client gets its own cache key. The browser fetches motion lists independently, so you can skip prefetching them on the server.
+With an API key, `useUthanaMotions()`, `useUthanaMotionsPaged()`, and `useUthanaMirrorMotion()` work without `queryScope`. Each client gets its own cache key. The browser fetches motion lists independently. Without a scope, skip server prefetching and render the same loading state on the server and on the browser’s first render. If the server renders motion rows while the browser shows a loading state, React can report a hydration mismatch.
 
-To reuse prefetched lists, transfer the TanStack Query cache to the browser and set `queryScope` to the same public user and organization IDs on the server and in the browser. Change it when either ID changes. The scope appears in the cache data sent to the browser, so never use an API key or token. The example below assumes each user supplies their own API key. Never send a shared server key to the browser.
+To render prefetched rows on the server, set `queryScope` to the same public user and organization IDs on the server and in the browser. Transfer the prefetched TanStack Query data to the browser and hydrate its cache before rendering the list. Change it when either ID changes. The scope appears in the cache data sent to the browser, so never use an API key or token. The example below assumes each user supplies their own API key. Never send a shared server key to the browser.
 
 ```tsx
 <UthanaProvider apiKey={apiKey} queryScope={JSON.stringify(["user-42", "org-7"])}>
