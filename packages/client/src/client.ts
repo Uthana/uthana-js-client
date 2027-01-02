@@ -231,7 +231,10 @@ export class UthanaClient {
       timeoutSeconds?: number;
     },
   ): Promise<T> {
-    const isMutating = getOperationAST(parse(query))?.operation !== "query";
+    // Graffle can mistake fields like subscription and arguments like query for operations in raw text.
+    const document = parse(query);
+    const operation = getOperationAST(document);
+    const isMutating = operation?.operation !== "query";
     const field = options?.path?.split(".", 1)[0];
     if (isMutating && field && paidFields.includes(field)) {
       // Inspect the decoded stream before a GraphQL parser buffers or discards the receipt.
@@ -243,7 +246,15 @@ export class UthanaClient {
       const transport = this._graffle.transport({
         raw: { signal, ...(isMutating ? { redirect: "error" as const } : {}) },
       });
-      result = (await transport.gql(query).$send(variables)) as Record<string, unknown>;
+      // Graffle checks only the first definition when no operation name is supplied.
+      const request =
+        operation && document.definitions[0] !== operation
+          ? {
+              ...document,
+              definitions: [operation, ...document.definitions.filter((d) => d !== operation)],
+            }
+          : document;
+      result = (await transport.gql(request).$send(variables)) as Record<string, unknown>;
     } catch (error) {
       if (isMutating && isAmbiguousTransportError(error)) {
         throw new UthanaError(

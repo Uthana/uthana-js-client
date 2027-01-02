@@ -19,8 +19,8 @@ vi.mock("graffle", () => ({
       const chain = {
         transport: () => chain,
         use: () => chain,
-        gql: (query: string) => {
-          queries.push(query);
+        gql: (query: import("graphql").DocumentNode) => {
+          queries.push(query.loc!.source.body);
           return { $send: send };
         },
       };

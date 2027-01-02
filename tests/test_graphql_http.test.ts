@@ -251,3 +251,34 @@ it.each([408, 499, 500, 503, 504])(
     expect(send).toHaveBeenCalledOnce();
   },
 );
+
+it.each(["motions", "characters"] as const)(
+  "pages through %s without mistaking query arguments for operations",
+  async (asset) => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ data: { [`${asset}_paged`]: { items: [], next_cursor: "more" } } }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          data: { [`${asset}_paged`]: { items: [{ name: "Go" }], next_cursor: null } },
+        }),
+      );
+    vi.stubGlobal("fetch", request);
+    const module = new UthanaClient("test")[asset];
+    const first = await module.listPaged({ source: "mine" });
+    const second = await module.listPaged({ source: "mine", cursor: first.next_cursor! });
+    expect(JSON.parse(request.mock.calls[1][1].body).variables).toEqual({
+      source: "mine",
+      cursor: "more",
+    });
+    expect(second.items[0].name).toBe("Go");
+  },
+);
+
+it("reads the subscription field as part of a usage query", async () => {
+  const usage = { subscription: { status: "active" } };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: usage })));
+  expect(await new UthanaClient("test").org.getUsage()).toEqual(usage);
+});

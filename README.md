@@ -665,7 +665,9 @@ console.log(mirrored.id);
 
 Use the returned motion ID to preview the copy. If you omit `name`, Uthana adds `(mirrored)` to the source name. In React, use `useUthanaMirrorMotion`.
 
-If you lose the response, [search your organization’s motions one page at a time](docs/pagination.md#search-and-continue). For this example, start with `await client.motions.listPaged({ source: "mine", query: "Left-handed swing" })`. Use the expected copy name and follow `next_cursor` through the results. Compare creation times and preview likely matches. A missing result doesn’t confirm failure. Submitting again can create a second copy and charge you again.
+If you lose the response, [browse your organization’s motions one page at a time](docs/pagination.md#search-and-continue). Start with `await client.motions.listPaged({ source: "mine" })` and pass each `next_cursor` as `cursor` until it’s null. Compare copy names and creation times, then preview likely matches. A missing result doesn’t confirm failure. Submitting again can create a second copy and charge you again.
+
+To narrow the search, add a word from the name, such as `query: "swing"`, and keep it on each page. Each search word needs at least three consecutive letters or digits. For a name like “Go”, omit `query`.
 
 See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
