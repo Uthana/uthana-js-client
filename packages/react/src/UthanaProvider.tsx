@@ -51,15 +51,15 @@ export function useUthanaMutationScope(client: UthanaClient) {
   return [getUthanaClientScope(client), useContext(QueryScopeContext)] as const;
 }
 
-/** Stable public account/organization namespace for hydrated query keys. */
+/** Use a public scope for hydration or keep queries local to this client. */
 export function useUthanaQueryScope(client: UthanaClient): string {
   const scope = useContext(QueryScopeContext);
   if (scope !== null) {
     return JSON.stringify([client.baseUrl, scope]);
   }
-  if (!("window" in globalThis)) {
+  if (!client.apiKey && !("window" in globalThis)) {
     throw new Error(
-      "Set UthanaProvider queryScope to the same public account/organization ID on the server and browser before using scoped queries.",
+      "Set UthanaProvider queryScope to a public user and organization ID for delegated server rendering.",
     );
   }
   return getUthanaClientScope(client);
@@ -68,7 +68,7 @@ export function useUthanaQueryScope(client: UthanaClient): string {
 export interface UthanaProviderProps {
   apiKey: string;
   options?: UthanaClientOptions;
-  /** Public account/organization namespace. Required for SSR of scoped queries; never a credential. */
+  /** Public account/organization namespace. Optional with API keys, required for delegated access. Never use a credential. */
   queryScope?: string;
   /** When provided, UthanaProvider will not render QueryClientProvider. Use your own above. */
   queryClient?: QueryClient;

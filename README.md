@@ -54,9 +54,9 @@ const characters = await client.characters.list();
 
 ### React
 
-**Breaking change for server rendering in 0.11.0.** If your app renders `useUthanaMotions()` on the server, set `queryScope` on `UthanaProvider` before upgrading. Without it, rendering throws. Use the same public user and organization IDs on the server and in the browser. See [motion list cache keys](docs/pagination.md#react).
+With an API key, you can render motion lists on the server without setting `queryScope`. By default, the browser fetches its own copy. To [reuse prefetched motions](docs/pagination.md#react), set the same public `queryScope` on the server and in the browser.
 
-This example uses a [delegated access token](docs/authentication.md#react). Keep API keys on the server.
+This example uses a [delegated access token](docs/authentication.md#react), which requires `queryScope`. Keep API keys on the server.
 
 ```tsx
 import { UthanaProvider, useUthanaMotions, useUthanaTtm } from "@uthana/react";
