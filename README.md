@@ -663,7 +663,9 @@ const mirrored = await client.motions.mirror(motionId, { name: "Left-handed swin
 console.log(mirrored.id);
 ```
 
-Use the returned motion ID to preview the copy. If you omit `name`, Uthana adds `(mirrored)` to the source name. If the response is lost, check `await client.motions.list()` before paying for another copy. In React, use `useUthanaMirrorMotion`.
+Use the returned motion ID to preview the copy. If you omit `name`, Uthana adds `(mirrored)` to the source name. In React, use `useUthanaMirrorMotion`.
+
+If you lose the response, [search your organization’s motions one page at a time](docs/pagination.md#search-and-continue). For this example, start with `await client.motions.listPaged({ source: "mine", query: "Left-handed swing" })`. Use the expected copy name and follow `next_cursor` through the results. Compare creation times and preview likely matches. A missing result doesn’t confirm failure. Submitting again can create a second copy and charge you again.
 
 See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
