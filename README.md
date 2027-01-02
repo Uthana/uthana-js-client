@@ -71,7 +71,11 @@ function App({
   orgId: string;
 }) {
   return (
-    <UthanaProvider apiKey="" options={{ accessToken }} queryScope={`${userId}:${orgId}`}>
+    <UthanaProvider
+      apiKey=""
+      options={{ accessToken }}
+      queryScope={JSON.stringify([userId, orgId])}
+    >
       <Dashboard />
     </UthanaProvider>
   );
@@ -118,10 +122,10 @@ function Layout({
   orgId: string;
   sessionRevision: number;
 }) {
-  const queryScope = `${userId}:${orgId}`;
+  const queryScope = JSON.stringify([userId, orgId]);
   return (
     <SessionDashboard
-      key={`${queryScope}:${sessionRevision}`}
+      key={JSON.stringify([userId, orgId, sessionRevision])}
       accessToken={accessToken}
       queryScope={queryScope}
     />

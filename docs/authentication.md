@@ -17,7 +17,11 @@ The token is sent as Bearer authentication for GraphQL, file uploads and downloa
 ## React
 
 ```tsx
-<UthanaProvider apiKey="" options={{ accessToken }} queryScope="user-42:org-7">
+<UthanaProvider
+  apiKey=""
+  options={{ accessToken }}
+  queryScope={JSON.stringify(["user-42", "org-7"])}
+>
   {children}
 </UthanaProvider>
 ```

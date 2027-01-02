@@ -57,7 +57,11 @@ When a mirror finishes, `useUthanaMirrorMotion` marks the submitting account’s
 Set `queryScope` on `UthanaProvider` to a public namespace identifying the signed-in user and organization (for example, `user-42:org-7`). Use the same value on server and browser and change it when the account or organization changes. It becomes part of the dehydrated query key, so never pass an API key or token. Browser-only apps using API keys can omit the scope. Delegated access always requires it.
 
 ```tsx
-<UthanaProvider apiKey="" options={{ accessToken }} queryScope="user-42:org-7">
+<UthanaProvider
+  apiKey=""
+  options={{ accessToken }}
+  queryScope={JSON.stringify(["user-42", "org-7"])}
+>
   {children}
 </UthanaProvider>
 ```
