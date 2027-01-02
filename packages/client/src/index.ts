@@ -9,6 +9,7 @@ export type { UthanaClientOptions } from "./client";
 export { UthanaError } from "./errors";
 export {
   CharactersModule,
+  ItpModule,
   JobsModule,
   MotionDownloadsModule,
   MotionsModule,
@@ -29,6 +30,7 @@ export type {
   AssetPageOptions,
   CharacterPage,
   MotionPage,
+  MotionEditOptions,
   MotionPageOptions,
   Character,
   CharacterPreviewResult,
@@ -36,6 +38,8 @@ export type {
   CreateFromGeneratedImageResult,
   CreateLocomotionOptions,
   DownloadAllowed,
+  ImageToPoseOptions,
+  ImageToPoseResult,
   Job,
   ModelType,
   Motion,

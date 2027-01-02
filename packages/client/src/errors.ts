@@ -48,7 +48,7 @@ export class UthanaError extends globalThis.Error {
   }
 }
 
-/** Fetch failures can be wrapped in Graffle pipeline errors. GraphQL errors stay definitive. */
+/** Graffle can wrap a network failure in several pipeline errors. */
 export function isAmbiguousTransportError(error: unknown): boolean {
   const seen = new Set<unknown>();
   while (error instanceof Error && !seen.has(error)) {

@@ -1,4 +1,4 @@
-import type { ShareLink, ModifyMotionParams } from "@uthana/client";
+import type { MotionEditOptions, ShareLink, ModifyMotionParams } from "@uthana/client";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import type { MotionRatingValue, Motion, MotionPage, MotionPageOptions } from "@uthana/client";
 /**
@@ -6,16 +6,34 @@ import type { MotionRatingValue, Motion, MotionPage, MotionPageOptions } from "@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useUthanaClient, useUthanaQueryScope } from "../UthanaProvider";
+import { getUthanaClientScope } from "../client";
+import { useUthanaMutationScope, useUthanaClient, useUthanaQueryScope } from "../UthanaProvider";
 
 const MOTIONS_QUERY_KEY = ["uthana", "motions"] as const;
 const LOCOMOTION_STYLES_QUERY_KEY = ["uthana", "locomotion_styles"] as const;
 
+/** Submit a paid motion edit and poll its ID with useUthanaJob. */
+export function useUthanaCreateEditJob() {
+  const client = useUthanaClient();
+  const scope = useUthanaMutationScope(client);
+  return useMutation({
+    mutationKey: ["uthana", "edit", ...scope],
+    retry: false,
+    mutationFn: ({
+      motion_id,
+      prompt,
+      ...options
+    }: MotionEditOptions & { motion_id: string; prompt: string }) =>
+      client.motions.createEditJob(motion_id, prompt, options),
+  });
+}
+
 /** Hook to list motions. */
 export function useUthanaMotions() {
   const client = useUthanaClient();
+  const scope = useUthanaQueryScope(client);
   const { data: motions, ...rest } = useQuery({
-    queryKey: MOTIONS_QUERY_KEY,
+    queryKey: [...MOTIONS_QUERY_KEY, scope],
     queryFn: () => client.motions.list(),
   });
   return { motions, ...rest };
@@ -102,6 +120,28 @@ export function useUthanaCreateLoopedMotion() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: MOTIONS_QUERY_KEY });
+    },
+  });
+}
+
+/** Hook to create a mirrored copy of a motion. Charged; no retries. Invalidates motions on success. */
+export function useUthanaMirrorMotion() {
+  const client = useUthanaClient();
+  const scope = useUthanaQueryScope(client);
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [...MOTIONS_QUERY_KEY, scope, "mirror", getUthanaClientScope(client)],
+    mutationFn: (params: { motionId: string; name?: string; timeoutSeconds?: number }) =>
+      client.motions.mirror(params.motionId, {
+        name: params.name,
+        timeoutSeconds: params.timeoutSeconds,
+      }),
+    retry: false,
+    onSuccess: async () => {
+      const queryKey = [...MOTIONS_QUERY_KEY, scope];
+      // Invalidation alone reuses an initial fetch that predates the copy.
+      await queryClient.cancelQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
 }
@@ -197,7 +237,7 @@ export function useUthanaMotionsPaged(
   const client = useUthanaClient();
   const scope = useUthanaQueryScope(client);
   return useQuery({
-    queryKey: ["uthana", "motions", "paged", scope, options],
+    queryKey: [...MOTIONS_QUERY_KEY, scope, "paged", options],
     queryFn: () => client.motions.listPaged(options),
     retry: false,
   });

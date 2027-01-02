@@ -48,12 +48,20 @@ const result = useUthanaCharactersPaged({ source: "mine", order: "created_desc" 
 // Render result.data?.items, and pass result.data?.next_cursor for the next page.
 ```
 
-For server rendering, set `queryScope` on `UthanaProvider` to a public namespace identifying the signed-in user and organization (for example, `user-42:org-7`). Use the same value on server and browser and change it when the account or organization changes. It becomes part of the dehydrated query key, so never pass an API key or token. Scoped queries require this value on the server; browser-only apps can omit it and use an isolated per-client scope.
+When a mirror finishes, `useUthanaMirrorMotion` marks the submitting account’s motion lists as stale. Active lists refresh immediately. If you switch accounts while the mirror runs, the new account’s lists stay unchanged. This applies to both `useUthanaMotions` and `useUthanaMotionsPaged`.
+
+### Server rendering and cache reuse
+
+With an API key, `useUthanaMotions()`, `useUthanaMotionsPaged()`, and `useUthanaMirrorMotion()` work without `queryScope`. Each client gets its own cache key. The browser fetches motion lists independently. Without a scope, skip server prefetching and render the same loading state on the server and on the browser’s first render. If the server renders motion rows while the browser shows a loading state, React can report a hydration mismatch.
+
+To render prefetched rows on the server, set `queryScope` to the same public user and organization IDs on the server and in the browser. Transfer the prefetched TanStack Query data to the browser and hydrate its cache before rendering the list. Change it when either ID changes. The scope appears in the cache data sent to the browser, so never use an API key or token. The example below assumes each user supplies their own API key. Never send a shared server key to the browser.
 
 ```tsx
-<UthanaProvider apiKey={apiKey} queryScope="user-42:org-7" queryClient={cache}>
+<UthanaProvider apiKey={apiKey} queryScope={JSON.stringify(["user-42", "org-7"])}>
   {children}
 </UthanaProvider>
 ```
 
-If you supply a QueryClient, wrap the provider in your own QueryClientProvider. Keep that cache private to the signed-in account and create a new cache on account changes.
+Use a fresh `QueryClient` for each server request. Only send cache data to the account that requested it. If you supply your own `QueryClient`, wrap the provider in `QueryClientProvider` and create a new cache when accounts change. For [delegated access](authentication.md#react), always provide a scope. If you pass an external cache to a delegated provider, it must be empty on first use.
+
+If you prefetch data or build cache keys yourself, use `["uthana", "motions", scope]` for the full list and `["uthana", "motions", scope, "paged", options]` for a page. With an explicit `queryScope`, the key uses `scope = JSON.stringify([client.baseUrl, queryScope])`. After hydration, check that the server and browser use the same key in TanStack Query Devtools.

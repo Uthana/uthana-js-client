@@ -64,6 +64,14 @@ mutation CreateCharacter(
 }
 `;
 
+export const CREATE_IMAGE_TO_POSE = `
+mutation CreateImageToPose($file: Upload!, $motion_name: String!, $character_id: String, $request_id: String) {
+  create_image_to_pose(file: $file, motion_name: $motion_name, character_id: $character_id, request_id: $request_id) {
+    job { id status }
+  }
+}
+`;
+
 export const CREATE_VIDEO_TO_MOTION = `
 mutation CreateVideoToMotion($file: Upload!, $motion_name: String!, $model: String) {
   create_video_to_motion(file: $file, motion_name: $motion_name, model: $model) {
@@ -110,6 +118,18 @@ mutation CreateTextToMotionJob(
       status
       est_processing_time
     }
+  }
+}
+`;
+
+export const CREATE_MOTION_EDIT_JOB = `
+mutation CreateMotionEditJob($motion_id: ID!, $prompt: String!, $character_id: ID) {
+  create_motion_edit_job(
+    motion_id: $motion_id
+    prompt: $prompt
+    character_id: $character_id
+  ) {
+    job { id status }
   }
 }
 `;
@@ -191,6 +211,14 @@ mutation TrimMotion($motion_id: String!, $name: String!, $start: Float!, $end: F
   trim_and_loop_motion(
     motion_id: $motion_id, motion_name: $name, start: $start, end: $end, loop: false
   ) {
+    motion { id name }
+  }
+}
+`;
+
+export const MIRROR_MOTION = `
+mutation MirrorMotion($motion_id: String!, $motion_name: String) {
+  mirror_motion(motion_id: $motion_id, motion_name: $motion_name) {
     motion { id name }
   }
 }

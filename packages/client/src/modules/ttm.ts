@@ -3,6 +3,7 @@
  */
 
 import type { UthanaClient } from "../client";
+import { UthanaError } from "../errors";
 import { CREATE_TEXT_TO_MOTION_JOB } from "../graphql";
 import { normalizeModelName } from "../models";
 import type { Job, TextToMotionResult, TtmJobModelType, TtmModelType } from "../types";
@@ -48,12 +49,17 @@ export class TtmModule extends BaseModule {
       internal_ik: opts.internal_ik ?? null,
     });
 
-    const data = (await this._client._graphql<Record<string, unknown>>(mutation, variables, {
+    const data = await this._client._graphql<{ motion?: { id?: unknown } }>(mutation, variables, {
       path: "create_text_to_motion",
-    })) as Record<string, unknown>;
-
-    const motion = data?.motion as Record<string, unknown> | undefined;
-    const motionId = motion?.id as string;
+    });
+    const motionId = data?.motion?.id;
+    if (typeof motionId !== "string" || !motionId.trim()) {
+      throw new UthanaError(
+        502,
+        "No motion ID returned. Check existing motions before resubmitting.",
+        "uncertain",
+      );
+    }
     const characterId = options?.character_id ?? UthanaCharacters.tar;
 
     return { character_id: characterId, motion_id: motionId };
@@ -63,7 +69,7 @@ export class TtmModule extends BaseModule {
    * Submit an async text-to-motion job (TTM 3.0). Returns a Job to poll via jobs.wait().
    * `fast: true` uses the faster TTM 3.0 variant.
    * `fast: false` / omit uses standard TTM 3.0.
-   * Available to any account on the pay-as-you-go plan. See https://uthana.com/docs/api/pricing.
+   * Available to any account on the pay-as-you-go plan. See https://uthana.com/pricing.
    */
   async createJob(
     prompt: string,

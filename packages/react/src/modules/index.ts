@@ -11,14 +11,17 @@ export {
   useUthanaDeleteCharacter,
   useUthanaRenameCharacter,
 } from "./characters";
+export { useUthanaItp } from "./itp";
 export { useUthanaJob, useUthanaJobs } from "./jobs";
 export { useUthanaIsMotionDownloadAllowed, useUthanaMotionDownloads } from "./motionDownloads";
 export {
   useUthanaBakeWithChanges,
   useUthanaCreateLocomotion,
+  useUthanaCreateEditJob,
   useUthanaCreateLoopedMotion,
   useUthanaCreateStitchedMotion,
   useUthanaLocomotionStyles,
+  useUthanaMirrorMotion,
   useUthanaMotion,
   useUthanaMotionCatalog,
   useUthanaMotionPreview,

@@ -54,12 +54,28 @@ const characters = await client.characters.list();
 
 ### React
 
+With an API key, you can render motion lists on the server without setting `queryScope`. By default, show the same loading state on the server and in the browser until the browser fetches the list. To render motion rows on the server, [set a shared scope and transfer the prefetched data](docs/pagination.md#react).
+
+This example uses a [delegated access token](docs/authentication.md#react), which requires `queryScope`. Keep API keys on the server.
+
 ```tsx
 import { UthanaProvider, useUthanaMotions, useUthanaTtm } from "@uthana/react";
 
-function App() {
+function App({
+  accessToken,
+  userId,
+  orgId,
+}: {
+  accessToken: string;
+  userId: string;
+  orgId: string;
+}) {
   return (
-    <UthanaProvider apiKey={process.env.UTHANA_API_KEY!}>
+    <UthanaProvider
+      apiKey=""
+      options={{ accessToken }}
+      queryScope={JSON.stringify([userId, orgId])}
+    >
       <Dashboard />
     </UthanaProvider>
   );
@@ -84,79 +100,67 @@ function Dashboard() {
 
 #### React setup options
 
-The hooks require react-query. Choose the setup that fits your app:
+The hooks use TanStack Query. If you see “Invalid hook call,” run `npm ls react react-dom`. Version 0.11.0 of `@uthana/react` depends on React 18. An app using React 19 can load a second copy of React. Use matching React 18 and React DOM 18 versions so the app and hooks share one React installation.
 
-**1. No react-query yet** — Use `UthanaProvider` alone. It creates a `QueryClient` and `QueryClientProvider` for you:
+**Let Uthana manage the cache.** The quick start above uses `UthanaProvider` alone. It creates a TanStack `QueryClient` for you and replaces it when the account or credentials change.
 
-```tsx
-<UthanaProvider apiKey={apiKey}>
-  <App />
-</UthanaProvider>
-```
-
-**2. Already have react-query** — Pass your `QueryClient` and wrap with your existing `QueryClientProvider`. `UthanaProvider` will not create a second one:
+**Customize the cache.** If you need your own query defaults, pass the same `QueryClient` to both providers. This example uses the `Dashboard` from the quick start. Give your session a public revision number and increment it whenever you refresh the token or change request options. The React key remounts the dashboard with a fresh cache when the revision, user or organization changes. Never use the token itself as a key.
 
 ```tsx
+import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UthanaProvider } from "@uthana/react";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: false },
-  },
-});
+function Layout({
+  accessToken,
+  userId,
+  orgId,
+  sessionRevision,
+}: {
+  accessToken: string;
+  userId: string;
+  orgId: string;
+  sessionRevision: number;
+}) {
+  const queryScope = JSON.stringify([userId, orgId]);
+  return (
+    <SessionDashboard
+      key={JSON.stringify([userId, orgId, sessionRevision])}
+      accessToken={accessToken}
+      queryScope={queryScope}
+    />
+  );
+}
 
-export default function Layout({ children }) {
+function SessionDashboard({
+  accessToken,
+  queryScope,
+}: {
+  accessToken: string;
+  queryScope: string;
+}) {
+  const [queryClient] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+
   return (
     <QueryClientProvider client={queryClient}>
-      <UthanaProvider apiKey={apiKey} queryClient={queryClient}>
-        {children}
+      <UthanaProvider
+        apiKey=""
+        options={{ accessToken }}
+        queryScope={queryScope}
+        queryClient={queryClient}
+      >
+        <Dashboard />
       </UthanaProvider>
     </QueryClientProvider>
   );
 }
 ```
 
-**3. Prefer a singleton client** — Initialize once and use your own `QueryClientProvider`. No `UthanaProvider` needed:
+For delegated access, start with an empty cache. If your app already has a populated `QueryClient`, use a separate one for Uthana. See [React authentication](docs/authentication.md#react).
 
-```tsx
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createUthanaClient, useUthanaMotions } from "@uthana/react";
-
-// Call once at app init (e.g. in layout or root)
-createUthanaClient(apiKey);
-
-const queryClient = new QueryClient();
-
-export default function Layout({ children }) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-}
-```
-
-**4. Manual configuration** — Full control over your `QueryClient` (custom `QueryCache`, `MutationCache`, or defaults). The hooks use whatever `QueryClient` is in context via `useQueryClient()`, so your configuration applies to all Uthana queries and mutations:
-
-```tsx
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createUthanaClient } from "@uthana/react";
-
-const queryClient = new QueryClient({
-  queryCache: yourQueryCache,
-  mutationCache: yourMutationCache,
-  defaultOptions: {
-    queries: {
-      retry: false,
-      refetchOnWindowFocus: false,
-      staleTime: 60_000,
-    },
-  },
-});
-
-createUthanaClient(apiKey);
-
-export default function Layout({ children }) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-}
-```
+**Browser-only singleton.** If users supply their own API keys in a browser-only app, you can initialize `createUthanaClient(apiKey)` once before rendering hooks under your own `QueryClientProvider`. Never bundle a shared API key. Use the provider examples above for server rendering or delegated access.
 
 ## Text to motion (ttm)
 
@@ -206,9 +210,57 @@ function GenerateButton() {
 }
 ```
 
+## Edit a motion
+
+To raise a character’s hand without changing the rest of a wave, tell Uthana what to change and what to keep. Pass the source motion’s ID and a prompt of up to 2,000 characters. Include `character_id` if the character’s proportions affect the edit.
+
+Uthana keeps the original and charges for each saved edit, even if it comes with a warning. Record the printed job ID so you can resume after a restart. In an app, save `job.id` alongside the source motion ID in your database before polling.
+
+```ts
+import { UthanaError } from "@uthana/client";
+
+let job;
+try {
+  job = await client.motions.createEditJob(
+    motionId,
+    "Raise the waving hand above the head. Keep the timing and foot placement.",
+  );
+} catch (error) {
+  if (error instanceof UthanaError && error.kind === "uncertain") {
+    console.warn("Check recent jobs before resubmitting. Another saved edit costs extra.");
+  }
+  throw error;
+}
+
+console.log("Edit job", job.id);
+const finished = await client.jobs.wait(job.id, { timeoutMs: 900_000 });
+const edit = finished.result?.result;
+if (
+  !edit ||
+  typeof edit !== "object" ||
+  !("id" in edit) ||
+  typeof edit.id !== "string" ||
+  !edit.id.trim()
+) {
+  throw new Error(`Check job ${job.id} for the saved motion ID.`);
+}
+console.log(edit.id);
+if ("warning" in edit && typeof edit.warning === "string") console.warn(edit.warning);
+```
+
+The 15-minute limit only stops the client from waiting. To resume after a timeout or restart, pass the saved ID to `await client.jobs.wait(jobId)`.
+
+If you lost the ID or never got a response, use `await client.jobs.list("MotionEdit")` to find recent edits. Compare submission times, then inspect a candidate with `await client.jobs.get(jobId)`. A missing entry doesn’t prove the request failed. Submitting again can lead to a second charge.
+
+See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses).
+
+In React, import `useUthanaCreateEditJob` from `@uthana/react`. Call `const editJob = useUthanaCreateEditJob()` in your component, then `editJob.mutate({ motion_id: motionId, prompt })` in the submit handler. Use `editJob.data?.id` to poll the job.
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
+
 ## Text to motion 3.0 async job (ttm.createJob)
 
-`text-to-motion-3.0` runs as an async job and returns a `Job` to poll — the same pattern as video-to-motion. Available to any account on the [pay-as-you-go plan](https://uthana.com/docs/api/pricing).
+`text-to-motion-3.0` runs as an async job and returns a `Job` to poll — the same pattern as video-to-motion. Available to any account on the [pay-as-you-go plan](https://uthana.com/pricing).
 
 ```ts
 // Submit the job
@@ -339,6 +391,36 @@ function UploadVideo() {
   );
 }
 ```
+
+## Image to pose (itp)
+
+Image-to-Pose turns a photo of a person into a 3D pose you can apply to a character. Uthana estimates the position of the body and hands and saves it as a single frame in your motion library. For example, you can use a photo of someone waving to set your character’s starting pose.
+
+Choose a PNG, JPEG or WebP still up to 20 MiB and 20 megapixels. For best results, keep one person’s whole body and hands visible. Uthana charges only for a successfully saved pose.
+
+The submission returns a job ID. Poll the job for the saved motion ID.
+
+```ts
+// Node.js
+import { readFile } from "node:fs/promises";
+
+const image = await readFile("wave.jpg");
+const requestId = crypto.randomUUID();
+// Save requestId with the image before submitting.
+const job = await client.itp.createFromBytes("wave.jpg", image, { request_id: requestId });
+const finished = await client.jobs.wait(job.id);
+console.log(finished.result?.result);
+```
+
+Use the returned `id` and `character_id` to download the pose. If you lose the submission response, check `await client.jobs.list("ImageToPose")`. Reuse `requestId` only with identical inputs. If the job reports “No person detected,” choose a clearer image and a new request ID.
+
+In a browser, pass a selected `File` to `client.itp.create(file, { request_id: requestId })`. In React, import `useUthanaItp` from `@uthana/react` and call `const pose = useUthanaItp()` under `UthanaProvider`. In the submit handler, call `pose.mutate({ file, motion_name: "Wave", request_id: requestId })`. Both accept an optional `character_id`.
+
+Before upload, the SDK checks the file type, size, dimensions and file structure. The server decodes the pixels and checks for a person. A corrupt image can pass the local checks and still fail on the server. An Ultra HDR JPEG with a gain map indexed in its Multi-Picture Format (MPF) metadata counts as one still. The SDK applies the 20-megapixel limit to the primary image only.
+
+See also [Timeouts and lost responses](https://uthana.com/docs/api/common-pitfalls#timeouts-and-lost-responses).
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
 ## Characters
 
@@ -576,6 +658,23 @@ function BakeGltf({ characterId }: { characterId: string }) {
 }
 ```
 
+## Mirror a motion
+
+To turn a right-handed swing into a left-handed swing, mirror the motion. This swaps left and right across the whole body, including steps and turns. The copy keeps the original duration and frame rate. Uthana charges per second of output and keeps the source motion.
+
+```ts
+const mirrored = await client.motions.mirror(motionId, { name: "Left-handed swing" });
+console.log(mirrored.id);
+```
+
+Use the returned motion ID to preview the copy. If you omit `name`, Uthana adds `(mirrored)` to the source name. In React, use `useUthanaMirrorMotion`.
+
+If you lose the response, [browse your organization’s motions one page at a time](docs/pagination.md#search-and-continue). Start with `await client.motions.listPaged({ source: "mine" })` and pass each `next_cursor` as `cursor` until it’s null. Compare copy names and creation times, then preview likely matches. A missing result doesn’t confirm failure. Submitting again can create a second copy and charge you again.
+
+To narrow the search, add a word from the name, such as `query: "swing"`, and keep it on each page. Each search word needs at least three consecutive letters or digits. For a name like “Go”, omit `query`.
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
+
 ## Stitch motions
 
 ### Simple join
@@ -620,6 +719,8 @@ console.log(positioned.motion.id, positioned.resolved_steps);
 Choose ranges that fit your source motions and leave the required transition context. Frame indices use each source’s native FPS; do not mix frames and seconds within one range. Inspect `resolved_steps` and review playback before accepting the result.
 
 See [stitching](docs/stitching.md) for native frame/second ranges, relative placement, and recovery. The existing `createStitchedMotion(characterId, prefix, suffix)` method remains available for legacy callers supplying sampled poses.
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
 ## Motion downloads
 
@@ -773,9 +874,12 @@ try {
 | `useUthanaOrg`                               | Get org                                   |
 | `useUthanaTtm`                               | Text-to-motion sync mutation              |
 | `useUthanaCreateTtmJob`                      | Text-to-motion 3.0 async job mutation     |
+| `useUthanaCreateEditJob`                     | Submit an edit and get a job ID           |
+| `useUthanaItp`                               | Submit a still and get a pose job ID      |
 | `useUthanaVtm`                               | Video-to-motion mutation                  |
 | `useUthanaLocomotionStyles`                  | List locomotion `style_id` values         |
 | `useUthanaCreateLocomotion`                  | Create locomotion mutation                |
+| `useUthanaMirrorMotion`                      | Save a mirrored copy (charged)            |
 
 ## Custom domain
 
