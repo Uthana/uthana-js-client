@@ -126,15 +126,13 @@ it("keeps an edit execution error uncertain when the result is absent", async ()
   });
 });
 
-it("treats an HTTP 408 edit response as unconfirmed", async () => {
+it.each([408, 499])("treats an HTTP %i edit response as unconfirmed", async (status) => {
   const request = vi
     .fn()
-    .mockResolvedValue(
-      Response.json({ errors: [{ message: "Request timeout" }] }, { status: 408 }),
-    );
+    .mockResolvedValue(Response.json({ errors: [{ message: "Request timeout" }] }, { status }));
   vi.stubGlobal("fetch", request);
   await expect(new UthanaClient("test").motions.createEditJob("m1", "Wave")).rejects.toMatchObject({
-    statusCode: 408,
+    statusCode: status,
     kind: "uncertain",
   });
   expect(request).toHaveBeenCalledTimes(1);
@@ -241,7 +239,7 @@ it("keeps a fetch redirect error uncertain without retrying the edit", async () 
   expect(send).toHaveBeenCalledOnce();
 });
 
-it.each([408, 500, 503, 504])(
+it.each([408, 499, 500, 503, 504])(
   "keeps a complete HTTP %i video upload error uncertain",
   async (status) => {
     const send = vi.fn().mockResolvedValue(new Response("Gateway failed", { status }));

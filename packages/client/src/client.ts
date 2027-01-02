@@ -52,7 +52,7 @@ function checkMutationResponse(
     json.data !== null &&
     typeof json.data === "object" &&
     (json.data as Record<string, unknown>)[mutationField] != null;
-  if (status === 408 || status >= 500 || (failed && hasMutationData)) {
+  if (failed && hasMutationData) {
     throw new UthanaError(status, INVALID_MUTATION_RESPONSE, "uncertain");
   }
   if (json.errors !== undefined) {
@@ -352,6 +352,7 @@ export class UthanaClient {
         res.type === "opaqueredirect" ||
         (status >= 300 && status < 400) ||
         status === 408 ||
+        status === 499 || // The gateway lost the client connection while work could still be running.
         status >= 500
       ) {
         void res.body?.cancel().catch(() => {});
