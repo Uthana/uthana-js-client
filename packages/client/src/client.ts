@@ -351,7 +351,8 @@ export class UthanaClient {
       if (
         res.type === "opaqueredirect" ||
         (status >= 300 && status < 400) ||
-        (field && (status === 408 || status >= 500))
+        status === 408 ||
+        status >= 500
       ) {
         void res.body?.cancel().catch(() => {});
         throw new UthanaError(status || 502, INVALID_MUTATION_RESPONSE, "uncertain");

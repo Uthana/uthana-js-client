@@ -240,3 +240,16 @@ it("keeps a fetch redirect error uncertain without retrying the edit", async () 
   });
   expect(send).toHaveBeenCalledOnce();
 });
+
+it.each([408, 500, 503, 504])(
+  "keeps a complete HTTP %i video upload error uncertain",
+  async (status) => {
+    const send = vi.fn().mockResolvedValue(new Response("Gateway failed", { status }));
+    vi.stubGlobal("fetch", send);
+    const client = new UthanaClient("test");
+    await expect(client.vtm.createFromBytes("test.mp4", new Uint8Array([1]))).rejects.toMatchObject(
+      { kind: "uncertain", statusCode: status },
+    );
+    expect(send).toHaveBeenCalledOnce();
+  },
+);
